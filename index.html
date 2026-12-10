@@ -104,6 +104,34 @@ svg.ikon { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-w
 .toast { pointer-events: auto; max-width: 420px; padding: 12px 16px; border-radius: var(--radius); color: #fff; box-shadow: 0 4px 12px rgba(0,0,0,.2); background: var(--ok); }
 .toast.ralat { background: var(--danger); }
 
+/* Fasa 2 */
+.baris-tajuk { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
+.btn.bahaya { background: var(--danger); border-color: var(--danger); color: #fff; }
+.btn.kecil { min-height: 36px; padding: 4px 12px; font-size: 13px; }
+.btn.bahaya:disabled, .btn.sekunder:disabled { background: #E5E8EC; border-color: #E5E8EC; color: #8A93A0; }
+.lencana.ok { background: #E6F4E7; color: var(--ok); }
+.lencana.amaran { background: var(--warn-bg); color: var(--warn); }
+.lencana.bahaya { background: var(--danger-bg); color: var(--danger); }
+.alat { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 8px; margin-bottom: 16px; }
+.jadual { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--border); }
+.jadual th { background: var(--primary); color: #fff; text-align: left; padding: 8px 12px; font-size: 13px; }
+.jadual th button { background: none; border: 0; color: inherit; font: inherit; font-weight: 700; padding: 0; cursor: pointer; }
+.jadual td { padding: 8px 12px; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
+.jadual tbody tr:nth-child(even) { background: #F9FAFC; }
+.halaman { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-top: 8px; }
+.halaman-butang { display: flex; align-items: center; gap: 8px; }
+.tindakan { display: flex; flex-wrap: wrap; gap: 4px; }
+.modal { width: calc(100% - 32px); max-width: 520px; border: 0; border-radius: var(--radius); padding: 24px; box-shadow: 0 10px 30px rgba(0,0,0,.25); color: var(--text); }
+.modal::backdrop { background: rgba(0,0,0,.4); }
+.modal-butang { display: flex; justify-content: space-between; gap: 8px; margin-top: 16px; }
+.rahsia { font-family: ui-monospace, Consolas, monospace; font-size: 20px; background: var(--bg); padding: 12px; border-radius: var(--radius); text-align: center; user-select: all; overflow-wrap: anywhere; }
+.tampal { font-family: ui-monospace, Consolas, monospace; font-size: 13px; resize: vertical; tab-size: 20; }
+.pratonton { margin-top: 16px; }
+.pratonton .btn { margin-top: 8px; }
+.ringkasan { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.semak { display: flex; align-items: center; gap: 8px; min-height: 32px; }
+.semak input { width: 18px; height: 18px; }
+
 @media (min-width: 768px) { .kandungan { padding-left: 24px; padding-right: 24px; } }
 @media (min-width: 1024px) {
   .hamburger, .tirai, .sidebar .pengguna-mobil { display: none !important; }
@@ -114,6 +142,17 @@ svg.ikon { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-w
 @media (max-width: 767px) {
   .btn, .input { min-height: 44px; }
   .kad { padding: 16px; }
+  .btn.kecil { min-height: 44px; }
+  .alat { grid-template-columns: 1fr; }
+  .semak { min-height: 44px; }
+  .jadual, .jadual tbody, .jadual tr, .jadual td { display: block; }
+  .jadual { border: 0; background: transparent; }
+  .jadual thead { display: none; }
+  .jadual tr { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: 8px; padding: 8px 0; }
+  .jadual tbody tr:nth-child(even) { background: var(--surface); }
+  .jadual td { display: flex; justify-content: space-between; gap: 12px; border: 0; padding: 4px 12px; text-align: right; }
+  .jadual td::before { content: attr(data-label); color: var(--muted); font-size: 13px; text-align: left; flex: none; }
+  .tindakan { justify-content: flex-end; }
 }
 @media (prefers-reduced-motion: reduce) { .sidebar { transition: none; } }
 </style>
@@ -272,6 +311,8 @@ function render() {
   const app = document.getElementById("app");
   document.body.classList.remove("drawer-open");
   const id = laluanSemasa();
+  if (!state.me || id !== state.laluanLalu) document.querySelectorAll("dialog.modal").forEach((d) => d.remove());
+  state.laluanLalu = id;
 
   if (!state.me) {                       // belum login (atau sedang semak sesi)
     if (state.token) { app.replaceChildren(h("div", { class: "memuat" }, "Memuatkan...")); return; }
@@ -289,8 +330,11 @@ function render() {
   if (id === "tukar-kata-laluan") { isi = skrinTukarKataLaluan(); tajuk = LALUAN_LAIN[id].label; }
   else if (!menu) { location.hash = "#/dashboard"; return; }
   else if (menu.admin && state.me.peranan !== "Admin") { isi = skrinTiadaKebenaran(); tajuk = "Tiada Kebenaran"; }
-  else if (menu.id === "dashboard") { isi = skrinDashboard(); tajuk = menu.label; }
-  else { isi = skrinBelumSedia(menu); tajuk = menu.label; }
+  else {
+    const SKRIN = { dashboard: skrinDashboard, murid: skrinMurid, "urus-murid": skrinUrusMurid, "urus-guru": skrinUrusGuru, tetapan: skrinTetapan };
+    isi = SKRIN[menu.id] ? SKRIN[menu.id]() : skrinBelumSedia(menu);
+    tajuk = menu.label;
+  }
 
   document.title = tajuk + " | " + (state.me.nama_sekolah || "Dashboard Kokurikulum");
   app.replaceChildren(shell(isi, id));
@@ -455,6 +499,332 @@ function skrinTukarKataLaluan() {
     h("div", { class: "kad" }, borang));
 }
 
+/* ===== Komponen umum (Fasa 2) ===== */
+function butang(teks, onclick, kelas, atribut) {
+  return h("button", Object.assign({ type: "button", class: "btn" + (kelas ? " " + kelas : ""), onclick: onclick }, atribut || {}), teks);
+}
+function mesejRalat(err) { return (err && err.mesej) || "Sesuatu tidak kena. Cuba lagi."; }
+
+// Jalankan tugas async dengan butang dilumpuhkan (elak hantar dua kali)
+async function denganButang(btn, tugas) {
+  const asal = btn.textContent;
+  btn.disabled = true; btn.textContent = "Menghantar...";
+  try { await tugas(); }
+  catch (err) { toast(mesejRalat(err), "ralat"); }
+  finally { btn.disabled = false; btn.textContent = asal; }
+}
+
+// Papar "Memuatkan...", kemudian isi bekas dengan hasil bina(data)
+function muatKe(bekas, ambil, bina) {
+  bekas.replaceChildren(h("div", { class: "memuat" }, "Memuatkan..."));
+  ambil().then((data) => bekas.replaceChildren(bina(data))).catch((err) => {
+    bekas.replaceChildren(h("div", { class: "kotak ralat", role: "alert" }, mesejRalat(err), " ",
+      butang("Cuba lagi", () => muatKe(bekas, ambil, bina), "sekunder")));
+  });
+}
+
+// Modal guna <dialog>: Esc menutup, fokus terperangkap secara natif
+function modal(tajuk, isi, butangBawah) {
+  const d = h("dialog", { class: "modal", "aria-label": tajuk },
+    h("h2", {}, tajuk), isi, h("div", { class: "modal-butang" }, butangBawah));
+  d.addEventListener("close", () => d.remove());
+  document.body.append(d);
+  d.showModal();
+  return d;
+}
+function sahkan(tajuk, mesej, teksYa, bahaya, tindakan) {
+  const ya = butang(teksYa, () => denganButang(ya, async () => { await tindakan(); d.close(); }), bahaya ? "bahaya" : "");
+  const d = modal(tajuk, h("p", {}, mesej), [butang("Batal", () => d.close(), "sekunder"), ya]);
+}
+
+function pilihan(id, label, senarai, nilai) {
+  const s = h("select", { class: "input", id: id }, senarai.map((o) => {
+    const [v, t] = Array.isArray(o) ? o : [o, o];
+    return h("option", { value: v, selected: String(v) === String(nilai) }, t);
+  }));
+  return { input: s, el: h("div", { class: "medan" }, h("label", { for: id }, label), s) };
+}
+
+// Jadual dengan susunan lajur dan pagination 20 baris; jadi kad pada telefon
+function jadual(lajur, teksKosong) {
+  const SAIZ = 20;
+  let data = [], halaman = 0, isih = null, menaik = true;
+  const bekas = h("div", {});
+  function lukis() {
+    if (!data.length) { bekas.replaceChildren(h("div", { class: "kad muted" }, teksKosong)); return; }
+    const susun = isih === null ? data : data.slice().sort((a, b) =>
+      String(lajur[isih].isih(a)).localeCompare(String(lajur[isih].isih(b)), "ms", { numeric: true }) * (menaik ? 1 : -1));
+    const jumlah = Math.ceil(susun.length / SAIZ);
+    halaman = Math.min(halaman, jumlah - 1);
+    const papar = susun.slice(halaman * SAIZ, (halaman + 1) * SAIZ);
+    bekas.replaceChildren(
+      h("table", { class: "jadual" },
+        h("thead", {}, h("tr", {}, lajur.map((l, i) => h("th", { scope: "col", "aria-sort": isih === i ? (menaik ? "ascending" : "descending") : null },
+          l.isih ? h("button", { type: "button", onclick: () => { menaik = isih === i ? !menaik : true; isih = i; lukis(); } },
+            l.label + (isih === i ? (menaik ? " \u25B2" : " \u25BC") : "")) : l.label)))),
+        h("tbody", {}, papar.map((r) => h("tr", {}, lajur.map((l) => h("td", { "data-label": l.label }, l.papar(r))))))),
+      h("div", { class: "halaman" },
+        h("span", { class: "caption" }, (halaman * SAIZ + 1) + "\u2013" + (halaman * SAIZ + papar.length) + " daripada " + susun.length),
+        jumlah > 1 ? h("span", { class: "halaman-butang" },
+          butang("Sebelum", () => { halaman--; lukis(); }, "sekunder", { disabled: halaman === 0 }),
+          h("span", { class: "caption" }, "Halaman " + (halaman + 1) + "/" + jumlah),
+          butang("Seterusnya", () => { halaman++; lukis(); }, "sekunder", { disabled: halaman >= jumlah - 1 })) : null));
+  }
+  return { el: bekas, tetapkan(baru, kekalHalaman) { data = baru; if (!kekalHalaman) halaman = 0; lukis(); } };
+}
+
+function lencana(teks, jenis) { return h("span", { class: "lencana " + (jenis || "") }, teks); }
+function tajukHalaman(tajuk, ket, tindakan) {
+  return h("div", { class: "tajuk-halaman baris-tajuk" }, h("div", {}, h("h1", {}, tajuk), ket ? h("p", { class: "muted" }, ket) : null), tindakan || null);
+}
+
+/* ===== S-08 Senarai Murid (juga digunakan oleh S-11 dengan butang Edit) ===== */
+function senaraiMurid(bolehEdit) {
+  const bekas = h("div", {});
+  const tapis = { cari: "", kelas: "", status: "Aktif" };
+  function muat() {
+    muatKe(bekas, () => api("listMurid"), (d) => {
+      const kelas = [...new Set(d.murid.map((m) => m.kelas))].sort((a, b) => a.localeCompare(b, "ms", { numeric: true }));
+      const cari = h("input", { class: "input", type: "search", id: "cari-murid", placeholder: "Cari nama atau no. murid", value: tapis.cari, "aria-label": "Cari murid" });
+      const pKelas = h("select", { class: "input", "aria-label": "Tapis kelas" }, h("option", { value: "" }, "Semua kelas"),
+        kelas.map((k) => h("option", { value: k, selected: k === tapis.kelas }, k)));
+      const pStatus = h("select", { class: "input", "aria-label": "Tapis status" },
+        [["", "Semua status"], ["Aktif", "Aktif"], ["Tamat", "Tamat"], ["Berpindah", "Berpindah"]]
+          .map(([v, t]) => h("option", { value: v, selected: v === tapis.status }, t)));
+      const lajur = [
+        { label: "No. Murid", isih: (m) => m.no_murid, papar: (m) => m.no_murid },
+        { label: "Nama", isih: (m) => m.nama, papar: (m) => m.nama },
+        { label: "Kelas", isih: (m) => m.kelas, papar: (m) => m.kelas },
+        { label: "Jantina", papar: (m) => m.jantina || "-" },
+        { label: "Status", papar: (m) => lencana(m.status, m.status === "Aktif" ? "ok" : "") }
+      ];
+      if (bolehEdit) lajur.push({ label: "Tindakan", papar: (m) => butang("Edit", () => borangMurid(m, muat), "sekunder kecil", { "aria-label": "Edit " + m.nama }) });
+      const t = jadual(lajur, d.murid.length ? "Tiada murid sepadan dengan carian." : "Belum ada murid.");
+      function guna(kekal) {
+        tapis.cari = cari.value; tapis.kelas = pKelas.value; tapis.status = pStatus.value;
+        const q = tapis.cari.trim().toLowerCase();
+        t.tetapkan(d.murid.filter((m) => (!q || m.nama.toLowerCase().includes(q) || m.no_murid.toLowerCase().includes(q)) &&
+          (!tapis.kelas || m.kelas === tapis.kelas) && (!tapis.status || m.status === tapis.status)), kekal);
+      }
+      cari.addEventListener("input", () => guna());
+      pKelas.addEventListener("change", () => guna());
+      pStatus.addEventListener("change", () => guna());
+      guna();
+      return h("div", {}, h("div", { class: "alat" }, cari, pKelas, pStatus), t.el);
+    });
+  }
+  muat();
+  return { el: bekas, muat };
+}
+
+function skrinMurid() {
+  return h("div", {},
+    tajukHalaman("Murid", "Cari dan tapis senarai murid.", state.me.peranan === "Admin" ? h("a", { class: "btn", href: "#/urus-murid" }, "Urus Murid") : null),
+    senaraiMurid(false).el);
+}
+
+function borangMurid(m, selepasSimpan) {
+  const nama = medan("m-nama", "Nama penuh", { type: "text", maxlength: 120, value: m ? m.nama : "" });
+  const no = medan("m-no", "No. murid", { type: "text", maxlength: 30, value: m ? m.no_murid : "" }, "Biar kosong untuk dijana automatik.", false);
+  const kelas = medan("m-kelas", "Kelas", { type: "text", maxlength: 40, value: m ? m.kelas : "", placeholder: "cth 4 Dinamik" });
+  const tahun = pilihan("m-tahun", "Tahun", [1, 2, 3, 4, 5, 6], m ? m.tingkatan : 1);
+  const jantina = pilihan("m-jantina", "Jantina (pilihan)", [["", "-"], ["L", "Lelaki"], ["P", "Perempuan"]], m ? m.jantina : "");
+  const status = pilihan("m-status", "Status", ["Aktif", "Tamat", "Berpindah"], m ? m.status : "Aktif");
+  const ralat = h("div", { class: "kotak ralat", role: "alert", hidden: true });
+  const simpanBtn = butang("Simpan", async () => {
+    ralat.hidden = true; simpanBtn.disabled = true; simpanBtn.textContent = "Menghantar...";
+    try {
+      await api("simpanMurid", { murid_id: m ? m.murid_id : "", nama: nama.input.value, no_murid: no.input.value, kelas: kelas.input.value,
+        tingkatan: tahun.input.value, jantina: jantina.input.value, status: status.input.value });
+      d.close(); toast("Maklumat murid disimpan."); selepasSimpan();
+    } catch (err) { ralat.textContent = mesejRalat(err); ralat.hidden = false; }
+    finally { simpanBtn.disabled = false; simpanBtn.textContent = "Simpan"; }
+  });
+  const d = modal(m ? "Edit Murid" : "Tambah Murid", h("div", {}, nama.el, no.el, kelas.el, tahun.el, jantina.el, status.el, ralat),
+    [butang("Batal", () => d.close(), "sekunder"), simpanBtn]);
+}
+
+/* ===== S-11 Urus Murid ===== */
+function skrinUrusMurid() {
+  const senarai = senaraiMurid(true);
+  const kotak = h("textarea", { class: "input tampal", id: "tampal", rows: 8, spellcheck: "false",
+    placeholder: "Nama\tKelas\nAhmad bin Ali\t4 Dinamik\nSiti binti Abu\t5 Elit" });
+  const hasil = h("div", { "aria-live": "polite" });
+  const semak = butang("Semak Data", () => denganButang(semak, async () => {
+    hasil.replaceChildren();
+    const teks = kotak.value;
+    const p = await api("importMurid", { teks });
+    hasil.replaceChildren(pratonton(p, teks));
+  }));
+  kotak.addEventListener("input", () => hasil.replaceChildren());   // data berubah: pratonton lama tidak sah
+
+  function senaraiMasalah(tajuk, baris, jumlah) {
+    if (!jumlah) return null;
+    return h("details", { open: true }, h("summary", {}, tajuk + " (" + jumlah + ")"),
+      h("ul", {}, baris.map((x) => h("li", {}, "Baris " + x.baris + (x.nama ? " \u2013 " + x.nama : "") + ": " + x.sebab))),
+      jumlah > baris.length ? h("p", { class: "caption" }, "Hanya " + baris.length + " pertama dipaparkan.") : null);
+  }
+  function pratonton(p, teks) {
+    const t = jadual([
+      { label: "No. Murid", papar: (m) => m.no_murid || "(dijana)" }, { label: "Nama", papar: (m) => m.nama },
+      { label: "Kelas", papar: (m) => m.kelas }, { label: "Tahun", papar: (m) => m.tingkatan }, { label: "Jantina", papar: (m) => m.jantina || "-" }
+    ], "Tiada baris sah untuk diimport.");
+    t.tetapkan(p.contoh);
+    const imp = butang("Import " + p.bilanganSah + " murid", () => denganButang(imp, async () => {
+      const r = await api("importMurid", { teks, sahkan: true });
+      kotak.value = "";
+      hasil.replaceChildren(h("div", { class: "kotak info", role: "status" },
+        r.dimasukkan + " murid diimport. " + r.bilanganDuplikat + " duplicate dan " + r.bilanganRalat + " baris ralat tidak dimasukkan."),
+        senaraiMasalah("Duplicate", r.duplikat, r.bilanganDuplikat) || "", senaraiMasalah("Ralat", r.ralat, r.bilanganRalat) || "");
+      toast(r.dimasukkan + " murid diimport.");
+      senarai.muat();
+    }));
+    return h("div", { class: "pratonton" },
+      h("div", { class: "ringkasan" }, lencana(p.bilanganSah + " sah", "ok"), lencana(p.bilanganDuplikat + " duplicate", p.bilanganDuplikat ? "amaran" : ""),
+        lencana(p.bilanganRalat + " ralat", p.bilanganRalat ? "bahaya" : "")),
+      senaraiMasalah("Duplicate", p.duplikat, p.bilanganDuplikat), senaraiMasalah("Ralat", p.ralat, p.bilanganRalat),
+      p.bilanganSah ? [h("h3", {}, "Contoh " + p.contoh.length + " baris pertama"), t.el, imp] : null);
+  }
+
+  return h("div", {},
+    tajukHalaman("Urus Murid", "Import dari Excel, tambah atau edit murid.", butang("Tambah Seorang Murid", () => borangMurid(null, senarai.muat), "sekunder")),
+    h("div", { class: "kad" }, h("h2", {}, "Import dari Excel"),
+      h("p", { class: "muted" }, "Dalam Excel, pilih lajur termasuk baris tajuk, tekan Salin, kemudian tampal di bawah. Wajib: Nama dan Kelas. Pilihan: No. Murid, Jantina, Tahun."),
+      h("label", { for: "tampal", class: "sr-only" }, "Data murid dari Excel"), kotak, h("div", { style: "margin-top:8px" }, semak), hasil),
+    h("h2", { style: "margin-top:24px" }, "Senarai murid"), senarai.el);
+}
+
+/* ===== S-12 Urus Guru ===== */
+function paparKataLaluan(username, kata) {
+  const salin = butang("Salin", async () => {
+    try { await navigator.clipboard.writeText(kata); toast("Kata laluan disalin."); }
+    catch (e) { toast("Tidak dapat salin. Sila salin secara manual.", "ralat"); }
+  }, "sekunder");
+  const d = modal("Kata laluan sementara", h("div", {},
+    h("p", {}, "Berikan kepada pengguna. Ia dipaparkan sekali sahaja dan mesti ditukar semasa login pertama."),
+    h("p", {}, "Username: ", h("strong", {}, username)),
+    h("p", { class: "rahsia" }, kata)), [salin, butang("Selesai", () => d.close())]);
+}
+
+function skrinUrusGuru() {
+  const bekas = h("div", {});
+  function muat() {
+    muatKe(bekas, () => api("listPengguna"), (d) => {
+      const t = jadual([
+        { label: "Nama", isih: (p) => p.nama, papar: (p) => h("span", {}, p.nama, p.is_demo ? [" ", lencana("Demo", "amaran")] : null) },
+        { label: "Username", isih: (p) => p.username, papar: (p) => p.username },
+        { label: "Peranan", isih: (p) => p.peranan, papar: (p) => lencana(p.peranan, p.peranan === "Admin" ? "admin" : "") },
+        { label: "Status", papar: (p) => lencana(p.aktif ? "Aktif" : "Tidak aktif", p.aktif ? "ok" : "") },
+        { label: "Login terakhir", papar: (p) => p.last_login ? new Date(p.last_login).toLocaleDateString("ms-MY") : "Belum pernah" },
+        { label: "Tindakan", papar: (p) => {
+          const sendiri = p.pengguna_id === state.me.pengguna_id;
+          return h("div", { class: "tindakan" },
+            butang("Edit", () => borangPengguna(p, muat), "sekunder kecil", { "aria-label": "Edit " + p.nama }),
+            sendiri ? null : butang("Reset", () => sahkan("Reset kata laluan", "Reset kata laluan untuk " + p.nama + "?", "Reset", false, async () => {
+              const r = await api("resetKataLaluan", { pengguna_id: p.pengguna_id });
+              paparKataLaluanSelepas(r); muat();
+            }), "sekunder kecil", { "aria-label": "Reset kata laluan " + p.nama }),
+            sendiri ? null : p.aktif
+              ? butang("Nyahaktif", () => sahkan("Nyahaktifkan akaun", p.nama + " tidak akan boleh login lagi.", "Nyahaktif", true, async () => {
+                  await api("nyahaktifPengguna", { pengguna_id: p.pengguna_id, aktif: false }); toast("Akaun dinyahaktifkan."); muat();
+                }), "sekunder kecil", { "aria-label": "Nyahaktif " + p.nama })
+              : butang("Aktifkan", () => sahkan("Aktifkan akaun", "Aktifkan semula akaun " + p.nama + "?", "Aktifkan", false, async () => {
+                  await api("nyahaktifPengguna", { pengguna_id: p.pengguna_id, aktif: true }); toast("Akaun diaktifkan."); muat();
+                }), "sekunder kecil", { "aria-label": "Aktifkan " + p.nama }));
+        } }
+      ], "Belum ada pengguna.");
+      t.tetapkan(d.pengguna);
+      return t.el;
+    });
+  }
+  // Modal pengesahan ditutup dahulu, kemudian kata laluan dipaparkan di atas
+  function paparKataLaluanSelepas(r) { setTimeout(() => paparKataLaluan(r.username, r.kata_laluan_sementara), 0); }
+  muat();
+  return h("div", {}, tajukHalaman("Urus Guru", "Akaun guru dan admin.", butang("Tambah Pengguna", () => borangPengguna(null, muat))), bekas);
+}
+
+function borangPengguna(p, selepasSimpan) {
+  const nama = medan("p-nama", "Nama penuh", { type: "text", maxlength: 100, value: p ? p.nama : "" });
+  const username = medan("p-username", "Username", { type: "text", maxlength: 30, autocapitalize: "none", spellcheck: "false", value: p ? p.username : "", readonly: !!p },
+    p ? "Username tidak boleh diubah." : "Huruf kecil, nombor, titik. Contoh: cikgu.aminah");
+  const peranan = pilihan("p-peranan", "Peranan", ["Guru", "Admin"], p ? p.peranan : "Guru");
+  const ralat = h("div", { class: "kotak ralat", role: "alert", hidden: true });
+  const simpanBtn = butang("Simpan", async () => {
+    ralat.hidden = true; simpanBtn.disabled = true; simpanBtn.textContent = "Menghantar...";
+    try {
+      const r = await api("simpanPengguna", { pengguna_id: p ? p.pengguna_id : "", nama: nama.input.value, username: username.input.value, peranan: peranan.input.value });
+      d.close(); selepasSimpan();
+      if (p && p.pengguna_id === state.me.pengguna_id) { state.me.nama = r.pengguna.nama; render(); }
+      if (r.kata_laluan_sementara) paparKataLaluan(r.pengguna.username, r.kata_laluan_sementara); else toast("Pengguna disimpan.");
+    } catch (err) { ralat.textContent = mesejRalat(err); ralat.hidden = false; }
+    finally { simpanBtn.disabled = false; simpanBtn.textContent = "Simpan"; }
+  });
+  const d = modal(p ? "Edit Pengguna" : "Tambah Pengguna", h("div", {}, nama.el, username.el, peranan.el, ralat),
+    [butang("Batal", () => d.close(), "sekunder"), simpanBtn]);
+}
+
+/* ===== S-13 Tetapan & Demo ===== */
+function skrinTetapan() {
+  const sekolah = h("div", {}), pilihanSenarai = h("div", {});
+
+  muatKe(sekolah, () => api("getTetapanAwam"), (t) => {
+    const nama = medan("t-nama", "Nama sekolah", { type: "text", maxlength: 120, value: t.nama_sekolah });
+    const tahun = medan("t-tahun", "Tahun semasa", { type: "text", inputmode: "numeric", maxlength: 4, value: t.tahun_semasa });
+    const btn = butang("Simpan Maklumat", () => denganButang(btn, async () => {
+      const r = await api("simpanTetapan", { nama_sekolah: nama.input.value, tahun_semasa: tahun.input.value });
+      state.me.nama_sekolah = r.nama_sekolah; state.me.tahun_semasa = r.tahun_semasa;
+      toast("Maklumat sekolah disimpan.");
+      render();
+    }));
+    return h("div", {}, nama.el, tahun.el, btn);
+  });
+
+  function binaSenarai(d) {
+    return h("div", { class: "grid-kad" }, [["kategori", "Kategori aktiviti"], ["pencapaian", "Pencapaian"]].map(([jenis, tajuk]) => {
+      const item = d.semua.filter((x) => x.jenis === jenis).map((x) => ({ nilai: x.nilai, aktif: x.aktif }));
+      const bekas = h("div", {});
+      function lukis() {
+        bekas.replaceChildren(...item.map((it) => h("label", { class: "semak" },
+          h("input", { type: "checkbox", checked: it.aktif, onchange: (e) => { it.aktif = e.target.checked; } }), it.nilai)));
+      }
+      lukis();
+      const baru = h("input", { class: "input", type: "text", maxlength: 60, placeholder: "Pilihan baharu", "aria-label": "Pilihan baharu untuk " + tajuk });
+      const tambah = butang("Tambah", () => {
+        const v = baru.value.trim();
+        if (!v) return;
+        if (item.some((x) => x.nilai.toLowerCase() === v.toLowerCase())) { toast("Pilihan itu sudah ada.", "ralat"); return; }
+        item.push({ nilai: v, aktif: true }); baru.value = ""; lukis();
+      }, "sekunder");
+      const simpanBtn = butang("Simpan", () => denganButang(simpanBtn, async () => {
+        await api("simpanSenarai", { jenis, item });
+        toast(tajuk + " disimpan.");
+      }), "", { "aria-label": "Simpan " + tajuk });
+      return h("div", { class: "kad" }, h("h3", {}, tajuk), bekas, h("div", { class: "input-baris", style: "margin:8px 0" }, baru, tambah), simpanBtn);
+    }));
+  }
+  muatKe(pilihanSenarai, () => api("getSenarai"), binaSenarai);
+
+  const aktif = state.me.demo_aktif;
+  const demo = h("div", { class: "kad" }, h("h2", {}, "Data demo"),
+    h("p", {}, "Status: ", lencana(aktif ? "Mod demo aktif" : "Tiada data demo", aktif ? "amaran" : "ok")),
+    h("p", { class: "muted" }, aktif
+      ? "Kosongkan sebelum guna data sebenar. Semua murid, aktiviti, sijil dan akaun demo dipadam. Data sebenar tidak disentuh."
+      : "Muat semula data contoh untuk latihan. Data sebenar tidak disentuh, tetapi akaun guru demo akan boleh login semula."),
+    aktif
+      ? butang("Kosongkan Data Demo", () => sahkan("Kosongkan data demo", "Semua data dan akaun demo akan dipadam. Teruskan?", "Ya, Kosongkan", true, async () => {
+          await api("kosongkanDemo", { sahkan: true }); state.me.demo_aktif = false; toast("Data demo dikosongkan."); render();
+        }), "bahaya")
+      : butang("Muat Data Demo", () => sahkan("Muat data demo", "Data contoh dan akaun guru demo akan dimasukkan. Teruskan?", "Muat", false, async () => {
+          await api("muatDemo", { sahkan: true }); state.me.demo_aktif = true; toast("Data demo dimuat."); render();
+        }), "sekunder"));
+
+  return h("div", {}, tajukHalaman("Tetapan & Demo"),
+    h("div", { class: "kad", style: "max-width:560px" }, h("h2", {}, "Maklumat sekolah"), sekolah),
+    h("h2", { style: "margin-top:24px" }, "Pilihan dropdown"),
+    h("p", { class: "muted" }, "Buang tanda untuk sembunyikan pilihan daripada borang baharu. Rekod lama tidak berubah."),
+    pilihanSenarai, h("div", { style: "margin-top:24px" }, demo));
+}
+
 /* ===== S-02 Dashboard (asas) ===== */
 function skrinDashboard() {
   const me = state.me;
@@ -481,7 +851,7 @@ function skrinDashboard() {
     h("h2", { style: "margin-top:24px" }, "Jalan pintas"),
     h("div", { class: "grid-kad", style: "margin-top:8px" }, pintas.map((p) =>
       h("a", { class: "kad pintas", href: p.hash }, h("span", { class: "tajuk" }, ikon(p.ikon), p.label), h("span", { class: "muted" }, p.ket),
-        h("span", { class: "lencana fasa" }, "Dibina dalam Fasa " + p.fasa)))));
+        p.fasa > 2 ? h("span", { class: "lencana fasa" }, "Dibina dalam Fasa " + p.fasa) : null))));
 }
 
 function skrinBelumSedia(menu) {

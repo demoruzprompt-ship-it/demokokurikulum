@@ -9,6 +9,7 @@
  *   2. Util asas (Sheet, ID, hash, kunci)
  *   3. FASA 0: setupSystem(), muatDemo(), clearDemoData(), jagaMingguan()
  *   4. FASA 1: doGet/doPost, auth, login, logout, me, tukarKataLaluan, audit
+ *   5. FASA 2: murid, pengguna (guru/admin), senarai, tetapan, data demo
  */
 
 // =====================================================================
@@ -837,7 +838,23 @@ const ACTIONS_ = {
   login:           { awam: true, fn: aksiLogin_ },
   logout:          { peranan: PERANAN_SEMUA, bolehTanpaTukar: true, tulis: true, fn: aksiLogout_ },
   me:              { peranan: PERANAN_SEMUA, bolehTanpaTukar: true, fn: aksiMe_ },
-  tukarKataLaluan: { peranan: PERANAN_SEMUA, bolehTanpaTukar: true, tulis: true, fn: aksiTukarKataLaluan_ }
+  tukarKataLaluan: { peranan: PERANAN_SEMUA, bolehTanpaTukar: true, tulis: true, fn: aksiTukarKataLaluan_ },
+  // Fasa 2 (BSD seksyen 4.2)
+  listMurid:        { peranan: PERANAN_SEMUA, fn: aksiListMurid_ },
+  getMuridProfil:   { peranan: PERANAN_SEMUA, fn: aksiGetMuridProfil_ },
+  importMurid:      { peranan: ['Admin'], tulis: true, fn: aksiImportMurid_ },
+  simpanMurid:      { peranan: ['Admin'], tulis: true, fn: aksiSimpanMurid_ },
+  tukarStatusMurid: { peranan: ['Admin'], tulis: true, fn: aksiTukarStatusMurid_ },
+  listPengguna:     { peranan: ['Admin'], fn: aksiListPengguna_ },
+  simpanPengguna:   { peranan: ['Admin'], tulis: true, fn: aksiSimpanPengguna_ },
+  resetKataLaluan:  { peranan: ['Admin'], tulis: true, fn: aksiResetKataLaluan_ },
+  nyahaktifPengguna:{ peranan: ['Admin'], tulis: true, fn: aksiNyahaktifPengguna_ },
+  getSenarai:       { peranan: PERANAN_SEMUA, fn: aksiGetSenarai_ },
+  simpanSenarai:    { peranan: ['Admin'], tulis: true, fn: aksiSimpanSenarai_ },
+  getTetapanAwam:   { peranan: PERANAN_SEMUA, fn: aksiGetTetapanAwam_ },
+  simpanTetapan:    { peranan: ['Admin'], tulis: true, fn: aksiSimpanTetapan_ },
+  kosongkanDemo:    { peranan: ['Admin'], tulis: true, fn: aksiKosongkanDemo_ },
+  muatDemo:         { peranan: ['Admin'], tulis: true, fn: aksiMuatDemo_ }
 };
 
 function gagal_(kod, mesej) {
@@ -1069,4 +1086,463 @@ function catatAudit_(penggunaId, tindakan, objek, objekId, ringkasan) {
     log_id: id_('G'), masa: new Date(), pengguna_id: penggunaId || '', tindakan: tindakan,
     objek: objek || '', objek_id: objekId || '', ringkasan: String(ringkasan || '').substring(0, 300)
   }]);
+}
+
+// =====================================================================
+// 5. FASA 2: MURID, PENGGUNA, SENARAI, TETAPAN (F-02, F-03, F-10)
+// =====================================================================
+
+const TAHUN_MAKS = 6;                 // sekolah rendah: Tahun 1 hingga 6 (lajur "tingkatan")
+const STATUS_MURID = ['Aktif', 'Tamat', 'Berpindah'];
+const IMPORT_MAKS_BARIS = 3000;
+const PENCAPAIAN_WAJIB = 'Penyertaan sahaja'; // digunakan dalam kiraan statistik
+
+function teks_(v) {
+  return (typeof v === 'string' || typeof v === 'number') ? String(v).replace(/\s+/g, ' ').trim() : '';
+}
+
+// "NUR AISYAH BINTI KAMAL" -> "Nur Aisyah binti Kamal" (BSD seksyen 7)
+function kemasNama_(nama) {
+  const kecil = ['bin', 'binti', 'bt', 'bte', 'a/l', 'a/p', 'anak'];
+  return teks_(nama).toLowerCase().split(' ').map(function (w, i) {
+    if (i > 0 && kecil.indexOf(w) >= 0) return w;
+    return w.replace(/(^|[-'(@.\/])([a-z\u00e0-\u00ff])/g, function (x, a, b) {
+      // apostrof di tengah nama (cth Ni'mah) tidak menjadikan huruf besar
+      return a === "'" ? x : a + b.toUpperCase();
+    });
+  }).join(' ');
+}
+
+// ---- Murid ----
+
+// no_kp tidak pernah dihantar penuh ke frontend (BSD seksyen 4.2)
+function muridAwam_(m) {
+  const kp = String(m.no_kp || '').replace(/\D/g, '');
+  return { murid_id: m.murid_id, no_murid: m.no_murid, nama: m.nama, no_kp_akhir: kp ? kp.slice(-4) : '',
+    jantina: m.jantina, tingkatan: m.tingkatan, kelas: m.kelas, status: m.status };
+}
+
+// Sahkan dan kemas medan murid. Pulang { data } atau { ralat }.
+function sahkanMurid_(input) {
+  const nama = kemasNama_(input.nama);
+  if (nama.length < 2) return { ralat: 'Nama tiada atau terlalu pendek' };
+  if (nama.length > 120) return { ralat: 'Nama melebihi 120 aksara' };
+  const kelas = teks_(input.kelas);
+  if (!kelas) return { ralat: 'Kelas tiada' };
+  if (kelas.length > 40) return { ralat: 'Nama kelas melebihi 40 aksara' };
+
+  let tahunTeks = teks_(input.tingkatan);
+  if (!tahunTeks) { // ambil daripada kelas, cth "4 Bestari" atau "Tahun 4 Bestari"
+    const m = /^(?:(?:tahun|darjah|thn)\s*)?(\d+)/i.exec(kelas);
+    tahunTeks = m ? m[1] : '';
+  } else {
+    tahunTeks = tahunTeks.replace(/^(tahun|darjah|thn)\s*/i, '');
+  }
+  const tahun = /^\d+$/.test(tahunTeks) ? Number(tahunTeks) : 0;
+  if (tahun < 1 || tahun > TAHUN_MAKS) return { ralat: 'Tahun mesti 1 hingga ' + TAHUN_MAKS };
+
+  let jantina = teks_(input.jantina).toUpperCase();
+  if (jantina === 'LELAKI') jantina = 'L';
+  if (jantina === 'PEREMPUAN') jantina = 'P';
+  if (jantina && jantina !== 'L' && jantina !== 'P') return { ralat: 'Jantina mesti L atau P (atau biar kosong)' };
+
+  const noMurid = teks_(input.no_murid);
+  if (noMurid.length > 30) return { ralat: 'No. murid melebihi 30 aksara' };
+
+  const noKp = teks_(input.no_kp).replace(/[\s-]/g, '');
+  if (noKp && !/^\d{4,12}$/.test(noKp)) return { ralat: 'No. KP mesti nombor (4 hingga 12 digit)' };
+
+  return { data: { no_murid: noMurid, nama: nama, no_kp: noKp, jantina: jantina, tingkatan: tahun, kelas: kelas } };
+}
+
+function kunciNamaKelas_(nama, kelas) {
+  return (teks_(nama) + '|' + teks_(kelas)).toLowerCase();
+}
+
+// Penjana no. murid sementara S-0001, S-0002, ... yang belum digunakan
+function penjanaNoMurid_(digunakan) {
+  let n = 0;
+  Object.keys(digunakan).forEach(function (k) {
+    const m = /^s-(\d+)$/.exec(k);
+    if (m) n = Math.max(n, Number(m[1]));
+  });
+  return function () {
+    let no;
+    do { n++; no = 'S-' + (n < 10000 ? p4_(n) : n); } while (digunakan[no.toLowerCase()]);
+    digunakan[no.toLowerCase()] = true;
+    return no;
+  };
+}
+
+function aksiListMurid_() {
+  const murid = bacaJadual_('murid').map(muridAwam_);
+  murid.sort(function (a, b) { return a.nama.localeCompare(b.nama); });
+  return { murid: murid };
+}
+
+function cariMurid_(id) {
+  const m = bacaJadual_('murid').filter(function (x) { return x.murid_id === id; })[0];
+  if (!m) gagal_('TIDAK_DIJUMPAI', 'Murid tidak dijumpai.');
+  return m;
+}
+
+function aksiGetMuridProfil_(data) {
+  // Asas sahaja; sejarah penyertaan dan sijil ditambah dalam Fasa 5.
+  return { murid: muridAwam_(cariMurid_(teks_(data.murid_id))) };
+}
+
+// Tajuk lajur yang dikenali semasa tampal dari Excel
+const TAJUK_IMPORT = {
+  no_murid: ['no murid', 'no. murid', 'no_murid', 'no pendaftaran', 'no. pendaftaran', 'id murid', 'id', 'no daftar', 'no. daftar'],
+  nama: ['nama', 'nama murid', 'nama penuh', 'nama pelajar'],
+  jantina: ['jantina'],
+  tingkatan: ['tahun', 'tingkatan', 'darjah'],
+  kelas: ['kelas', 'nama kelas'],
+  no_kp: ['no kp', 'no. kp', 'no_kp', 'ic', 'no ic', 'no. ic', 'kad pengenalan', 'no. kad pengenalan', 'mykid', 'no mykid']
+};
+// Susunan lalai jika tiada baris tajuk, mengikut bilangan lajur
+const SUSUNAN_IMPORT = {
+  2: ['nama', 'kelas'],
+  3: ['no_murid', 'nama', 'kelas'],
+  5: ['no_murid', 'nama', 'jantina', 'tingkatan', 'kelas'],
+  6: ['no_murid', 'nama', 'jantina', 'tingkatan', 'kelas', 'no_kp']
+};
+
+function huraiImport_(teksTampal) {
+  const baris = String(teksTampal).split(/\r\n|\r|\n/)
+    .map(function (t, i) { return { no: i + 1, sel: t.split('\t'), teks: t }; })
+    .filter(function (b) { return b.teks.trim() !== ''; });
+  if (!baris.length) gagal_('VALIDASI', 'Tiada data. Salin lajur dari Excel dan tampal di sini.');
+
+  const kepala = baris[0].sel.map(function (x) { return teks_(x).toLowerCase(); });
+  const peta = {};
+  kepala.forEach(function (h, i) {
+    Object.keys(TAJUK_IMPORT).forEach(function (medan) {
+      if (peta[medan] === undefined && TAJUK_IMPORT[medan].indexOf(h) >= 0) peta[medan] = i;
+    });
+  });
+  let isi = baris;
+  if (peta.nama !== undefined) {
+    if (peta.kelas === undefined) gagal_('VALIDASI', 'Lajur "Kelas" tidak dijumpai pada baris tajuk.');
+    isi = baris.slice(1);
+  } else {
+    const susunan = SUSUNAN_IMPORT[baris[0].sel.length];
+    if (!susunan) gagal_('VALIDASI', 'Lajur tidak dapat dikenal pasti. Sertakan baris tajuk (sekurang-kurangnya "Nama" dan "Kelas").');
+    Object.keys(peta).forEach(function (k) { delete peta[k]; });
+    susunan.forEach(function (medan, i) { peta[medan] = i; });
+  }
+  if (!isi.length) gagal_('VALIDASI', 'Hanya baris tajuk ditampal, tiada data murid.');
+  if (isi.length > IMPORT_MAKS_BARIS) gagal_('VALIDASI', 'Maksimum ' + IMPORT_MAKS_BARIS + ' baris sekali import.');
+  return isi.map(function (b) {
+    const o = { baris: b.no };
+    Object.keys(peta).forEach(function (medan) { o[medan] = b.sel[peta[medan]] || ''; });
+    return o;
+  });
+}
+
+// data: { teks, sahkan }. sahkan != true hanya pratonton (tiada penulisan).
+function aksiImportMurid_(data, konteks) {
+  if (typeof data.teks !== 'string' || data.teks.length > 600000) gagal_('VALIDASI', 'Data tampal tiada atau terlalu besar.');
+  const rekod = huraiImport_(data.teks);
+  const sedia = bacaJadual_('murid');
+  const noSedia = {}, namaSedia = {};
+  sedia.forEach(function (m) {
+    noSedia[String(m.no_murid).toLowerCase()] = true;
+    namaSedia[kunciNamaKelas_(m.nama, m.kelas)] = true;
+  });
+  const noTampal = {}, namaTampal = {};
+  const sah = [], duplikat = [], ralat = [];
+  rekod.forEach(function (r) {
+    const h = sahkanMurid_(r);
+    if (h.ralat) { ralat.push({ baris: r.baris, nama: teks_(r.nama).substring(0, 120), sebab: h.ralat }); return; }
+    const m = h.data;
+    const no = m.no_murid.toLowerCase();
+    const nk = kunciNamaKelas_(m.nama, m.kelas);
+    let sebab = '';
+    if (no) { // ada no. murid: duplicate ikut no. murid
+      if (noSedia[no]) sebab = 'No. murid ' + m.no_murid + ' sudah ada dalam sistem';
+      else if (noTampal[no]) sebab = 'No. murid ' + m.no_murid + ' berulang dalam data tampal';
+    } else {  // tiada no. murid: duplicate ikut nama + kelas
+      if (namaSedia[nk]) sebab = 'Nama dan kelas sama sudah ada dalam sistem';
+      else if (namaTampal[nk]) sebab = 'Nama dan kelas sama berulang dalam data tampal';
+    }
+    if (sebab) { duplikat.push({ baris: r.baris, nama: m.nama, sebab: sebab }); return; }
+    if (no) noTampal[no] = true;
+    namaTampal[nk] = true;
+    sah.push(m);
+  });
+
+  const hasil = {
+    jumlah: rekod.length, bilanganSah: sah.length, bilanganDuplikat: duplikat.length, bilanganRalat: ralat.length,
+    duplikat: duplikat.slice(0, 100), ralat: ralat.slice(0, 100),
+    contoh: sah.slice(0, 10).map(function (m) {
+      return { no_murid: m.no_murid, nama: m.nama, jantina: m.jantina, tingkatan: m.tingkatan, kelas: m.kelas };
+    }),
+    dimasukkan: 0
+  };
+  if (data.sahkan !== true || !sah.length) return hasil;
+
+  const digunakan = {};
+  Object.keys(noSedia).forEach(function (k) { digunakan[k] = true; });
+  Object.keys(noTampal).forEach(function (k) { digunakan[k] = true; });
+  const janaNo = penjanaNoMurid_(digunakan);
+  const sekarang = new Date();
+  hasil.dimasukkan = tambahBaris_('murid', sah.map(function (m) {
+    return { murid_id: id_('M'), no_murid: m.no_murid || janaNo(), nama: m.nama, no_kp: m.no_kp, jantina: m.jantina,
+      tingkatan: m.tingkatan, kelas: m.kelas, status: 'Aktif', created_at: sekarang, is_demo: false };
+  }));
+  catatAudit_(konteks.pengguna.pengguna_id, 'import_murid', 'murid', '',
+    'dimasukkan=' + hasil.dimasukkan + '; duplicate=' + duplikat.length + '; ralat=' + ralat.length);
+  return hasil;
+}
+
+// Tambah (tanpa murid_id) atau kemas kini seorang murid.
+function aksiSimpanMurid_(data, konteks) {
+  const id = teks_(data.murid_id);
+  const lama = id ? cariMurid_(id) : null;
+  const h = sahkanMurid_(data);
+  if (h.ralat) gagal_('VALIDASI', h.ralat + '.');
+  const m = h.data;
+  const status = teks_(data.status) || (lama ? lama.status : 'Aktif');
+  if (STATUS_MURID.indexOf(status) < 0) gagal_('VALIDASI', 'Status tidak sah.');
+
+  const digunakan = {};
+  bacaJadual_('murid').forEach(function (x) {
+    if (x.murid_id !== id) digunakan[String(x.no_murid).toLowerCase()] = true;
+  });
+  if (!m.no_murid) m.no_murid = lama ? lama.no_murid : penjanaNoMurid_(digunakan)();
+  else if (digunakan[m.no_murid.toLowerCase()]) gagal_('DUPLICATE', 'No. murid ' + m.no_murid + ' sudah digunakan.');
+
+  const medan = { no_murid: m.no_murid, nama: m.nama, jantina: m.jantina, tingkatan: m.tingkatan, kelas: m.kelas, status: status };
+  if (m.no_kp) medan.no_kp = m.no_kp;          // kosong = kekalkan yang sedia ada
+  let muridId = id;
+  if (lama) {
+    kemaskiniBaris_('murid', lama._baris, medan);
+  } else {
+    muridId = id_('M');
+    medan.murid_id = muridId;
+    medan.no_kp = m.no_kp;
+    medan.created_at = new Date();
+    medan.is_demo = false;
+    tambahBaris_('murid', [medan]);
+  }
+  catatAudit_(konteks.pengguna.pengguna_id, lama ? 'edit' : 'tambah', 'murid', muridId, 'no_murid=' + m.no_murid);
+  return { murid: muridAwam_(cariMurid_(muridId)) };
+}
+
+function aksiTukarStatusMurid_(data, konteks) {
+  const m = cariMurid_(teks_(data.murid_id));
+  const status = teks_(data.status);
+  if (STATUS_MURID.indexOf(status) < 0) gagal_('VALIDASI', 'Status tidak sah.');
+  kemaskiniBaris_('murid', m._baris, { status: status });
+  catatAudit_(konteks.pengguna.pengguna_id, 'edit', 'murid', m.murid_id, 'status=' + status);
+  return { murid: muridAwam_(cariMurid_(m.murid_id)) };
+}
+
+// ---- Pengguna (guru dan admin) ----
+
+// Senarai putih medan: hash dan salt tidak pernah keluar dari server.
+function penggunaAwam_(p) {
+  return { pengguna_id: p.pengguna_id, nama: p.nama, username: p.username, peranan: p.peranan, aktif: p.aktif,
+    wajib_tukar_kata_laluan: p.wajib_tukar_kata_laluan, is_demo: p.is_demo,
+    last_login: p.last_login instanceof Date ? p.last_login.getTime() : null };
+}
+
+function aksiListPengguna_() {
+  const senarai = bacaJadual_('pengguna').map(penggunaAwam_);
+  senarai.sort(function (a, b) { return a.nama.localeCompare(b.nama); });
+  return { pengguna: senarai };
+}
+
+function cariPenggunaWajib_(id) {
+  const p = penggunaDenganId_(id);
+  if (!p) gagal_('TIDAK_DIJUMPAI', 'Pengguna tidak dijumpai.');
+  return p;
+}
+
+// Mesti sentiasa ada sekurang-kurangnya satu admin aktif (BSD seksyen 4.2)
+function pastikanAdminLain_(kecualiId) {
+  const ada = bacaJadual_('pengguna').some(function (p) {
+    return p.pengguna_id !== kecualiId && p.peranan === 'Admin' && p.aktif && !p.is_demo;
+  });
+  if (!ada) gagal_('VALIDASI', 'Mesti ada sekurang-kurangnya satu Admin aktif.');
+}
+
+function tamatkanSesiPengguna_(penggunaId) {
+  padamBaris_('sesi', bacaJadual_('sesi').filter(function (s) { return s.pengguna_id === penggunaId; })
+    .map(function (s) { return s._baris; }));
+}
+
+// Tambah (tanpa pengguna_id; kata laluan sementara dipulangkan SEKALI) atau edit nama/peranan.
+function aksiSimpanPengguna_(data, konteks) {
+  const id = teks_(data.pengguna_id);
+  const nama = teks_(data.nama);
+  const peranan = teks_(data.peranan);
+  if (nama.length < 2 || nama.length > 100) gagal_('VALIDASI', 'Nama mesti 2 hingga 100 aksara.');
+  if (PERANAN_SEMUA.indexOf(peranan) < 0) gagal_('VALIDASI', 'Peranan mesti Admin atau Guru.');
+
+  if (id) {
+    const p = cariPenggunaWajib_(id);
+    if (p.peranan === 'Admin' && peranan !== 'Admin') {
+      if (p.pengguna_id === konteks.pengguna.pengguna_id) gagal_('VALIDASI', 'Anda tidak boleh menurunkan peranan akaun sendiri.');
+      pastikanAdminLain_(p.pengguna_id);
+    }
+    kemaskiniBaris_('pengguna', p._baris, { nama: nama, peranan: peranan });
+    catatAudit_(konteks.pengguna.pengguna_id, 'edit', 'pengguna', id, 'username=' + p.username + '; peranan=' + peranan);
+    return { pengguna: penggunaAwam_(cariPenggunaWajib_(id)) };
+  }
+
+  const username = teks_(data.username).toLowerCase();
+  if (!/^[a-z0-9._]{3,30}$/.test(username)) gagal_('VALIDASI', 'Username: 3 hingga 30 aksara, huruf kecil, nombor, titik atau garis bawah.');
+  if (bacaJadual_('pengguna').some(function (p) { return p.username === username; })) gagal_('DUPLICATE', 'Username "' + username + '" sudah digunakan.');
+  const kata = kataLaluanRawak_(10);
+  const salt = garamBaru_();
+  const baharuId = id_('P');
+  tambahBaris_('pengguna', [{ pengguna_id: baharuId, nama: nama, username: username, peranan: peranan,
+    password_hash: hashKataLaluan_(kata, salt), salt: salt, wajib_tukar_kata_laluan: true, aktif: true,
+    last_login: '', created_at: new Date(), is_demo: false }]);
+  kosongkanGagal_(idHad_(username));
+  catatAudit_(konteks.pengguna.pengguna_id, 'tambah', 'pengguna', baharuId, 'username=' + username + '; peranan=' + peranan);
+  return { pengguna: penggunaAwam_(cariPenggunaWajib_(baharuId)), kata_laluan_sementara: kata };
+}
+
+function aksiResetKataLaluan_(data, konteks) {
+  const p = cariPenggunaWajib_(teks_(data.pengguna_id));
+  if (p.pengguna_id === konteks.pengguna.pengguna_id) gagal_('VALIDASI', 'Untuk akaun sendiri, guna menu Tukar Kata Laluan.');
+  const kata = kataLaluanRawak_(10);
+  const salt = garamBaru_();
+  kemaskiniBaris_('pengguna', p._baris, { password_hash: hashKataLaluan_(kata, salt), salt: salt, wajib_tukar_kata_laluan: true });
+  tamatkanSesiPengguna_(p.pengguna_id);
+  kosongkanGagal_(idHad_(p.username));
+  catatAudit_(konteks.pengguna.pengguna_id, 'reset_katalaluan', 'pengguna', p.pengguna_id, 'username=' + p.username);
+  return { username: p.username, kata_laluan_sementara: kata };
+}
+
+// data: { pengguna_id, aktif }. aktif != true bermaksud nyahaktif.
+function aksiNyahaktifPengguna_(data, konteks) {
+  const p = cariPenggunaWajib_(teks_(data.pengguna_id));
+  const aktif = data.aktif === true;
+  if (!aktif) {
+    if (p.pengguna_id === konteks.pengguna.pengguna_id) gagal_('VALIDASI', 'Anda tidak boleh menyahaktifkan akaun sendiri.');
+    if (p.peranan === 'Admin') pastikanAdminLain_(p.pengguna_id);
+  }
+  kemaskiniBaris_('pengguna', p._baris, { aktif: aktif });
+  if (!aktif) tamatkanSesiPengguna_(p.pengguna_id);
+  catatAudit_(konteks.pengguna.pengguna_id, 'edit', 'pengguna', p.pengguna_id,
+    'username=' + p.username + '; ' + (aktif ? 'diaktifkan' : 'dinyahaktifkan'));
+  return { pengguna: penggunaAwam_(cariPenggunaWajib_(p.pengguna_id)) };
+}
+
+// ---- Senarai dropdown dan tetapan ----
+
+const SENARAI_BOLEH_UBAH = ['kategori', 'pencapaian'];
+
+function aksiGetSenarai_(data, konteks) {
+  const baris = bacaJadual_('senarai').sort(function (a, b) { return a.urutan - b.urutan; });
+  const hasil = {};
+  ['kategori', 'peringkat', 'pencapaian', 'jenis_sijil'].forEach(function (jenis) {
+    hasil[jenis] = baris.filter(function (r) { return r.jenis === jenis && r.aktif; }).map(function (r) { return r.nilai; });
+  });
+  if (konteks.pengguna.peranan === 'Admin') {
+    hasil.semua = baris.map(function (r) { return { jenis: r.jenis, nilai: r.nilai, urutan: r.urutan, aktif: r.aktif }; });
+  }
+  return hasil;
+}
+
+// data: { jenis, item: [{ nilai, aktif }] }. Menambah nilai baharu atau menukar status aktif.
+// Nilai tidak dipadam atau dinamakan semula supaya rekod lama kekal sah.
+function aksiSimpanSenarai_(data, konteks) {
+  const jenis = teks_(data.jenis);
+  if (SENARAI_BOLEH_UBAH.indexOf(jenis) < 0) gagal_('VALIDASI', 'Senarai ini tidak boleh diubah.');
+  if (!Array.isArray(data.item) || !data.item.length || data.item.length > 50) gagal_('VALIDASI', 'Senarai tidak sah.');
+  const sedia = bacaJadual_('senarai').filter(function (r) { return r.jenis === jenis; });
+  const akhir = {};
+  sedia.forEach(function (r) { akhir[r.nilai.toLowerCase()] = { rekod: r, aktif: r.aktif }; });
+  const baharu = [];
+  let urutan = sedia.reduce(function (n, r) { return Math.max(n, r.urutan); }, 0);
+  data.item.forEach(function (it) {
+    const nilai = teks_(it && it.nilai);
+    if (!nilai || nilai.length > 60) gagal_('VALIDASI', 'Setiap pilihan mesti 1 hingga 60 aksara.');
+    const aktif = it.aktif === true;
+    const k = nilai.toLowerCase();
+    if (akhir[k]) akhir[k].aktif = aktif;
+    else {
+      akhir[k] = { aktif: aktif };
+      baharu.push({ jenis: jenis, nilai: nilai, urutan: ++urutan, aktif: aktif });
+      akhir[k].baharu = baharu[baharu.length - 1];
+    }
+  });
+  const kunci = Object.keys(akhir);
+  if (!kunci.some(function (k) { return akhir[k].aktif; })) gagal_('VALIDASI', 'Sekurang-kurangnya satu pilihan mesti aktif.');
+  const wajib = akhir[PENCAPAIAN_WAJIB.toLowerCase()];
+  if (jenis === 'pencapaian' && wajib && !wajib.aktif) gagal_('VALIDASI', '"' + PENCAPAIAN_WAJIB + '" mesti sentiasa aktif.');
+
+  kunci.forEach(function (k) {
+    const x = akhir[k];
+    if (x.baharu) x.baharu.aktif = x.aktif;
+    else if (x.rekod.aktif !== x.aktif) kemaskiniBaris_('senarai', x.rekod._baris, { aktif: x.aktif });
+  });
+  tambahBaris_('senarai', baharu);
+  pasangDropdown_(ss_());
+  catatAudit_(konteks.pengguna.pengguna_id, 'edit', 'senarai', jenis, 'baharu=' + baharu.length);
+  return aksiGetSenarai_({}, konteks);
+}
+
+function aksiGetTetapanAwam_() {
+  return { nama_sekolah: getTetapan_('NAMA_SEKOLAH'), tahun_semasa: getTetapan_('TAHUN_SEMASA'),
+    maks_saiz_mb: Number(getTetapan_('MAKS_SAIZ_MB')) || 5 };
+}
+
+function aksiSimpanTetapan_(data, konteks) {
+  const nama = teks_(data.nama_sekolah);
+  const tahun = teks_(data.tahun_semasa);
+  if (nama.length < 2 || nama.length > 120) gagal_('VALIDASI', 'Nama sekolah mesti 2 hingga 120 aksara.');
+  if (/^[=+\-@]/.test(nama)) gagal_('VALIDASI', 'Nama sekolah tidak boleh bermula dengan = + - @.');
+  if (!/^20\d\d$/.test(tahun)) gagal_('VALIDASI', 'Tahun semasa mesti 4 digit, contoh 2026.');
+  setTetapan_('NAMA_SEKOLAH', nama);
+  setTetapan_('TAHUN_SEMASA', tahun);
+  catatAudit_(konteks.pengguna.pengguna_id, 'edit', 'tetapan', '', 'nama sekolah / tahun semasa');
+  return aksiGetTetapanAwam_();
+}
+
+// ---- Data demo ----
+
+function aksiKosongkanDemo_(data, konteks) {
+  if (data.sahkan !== true) gagal_('PERLU_PENGESAHAN', 'Pengesahan diperlukan.');
+  const dipadam = clearDemoData(konteks.pengguna.pengguna_id);
+  return { dipadam: dipadam, demo_aktif: false };
+}
+
+function aksiMuatDemo_(data, konteks) {
+  if (data.sahkan !== true) gagal_('PERLU_PENGESAHAN', 'Pengesahan diperlukan.');
+  const dimuat = muatDemo();
+  catatAudit_(konteks.pengguna.pengguna_id, 'tambah', 'tetapan', '', 'muat data demo');
+  return { dimuat: dimuat, demo_aktif: true };
+}
+
+// ---- Naik taraf Sheet yang disediakan dengan versi awal ----
+
+/**
+ * Jalankan SEKALI dari editor jika setupSystem() pernah dijalankan sebelum keperluan
+ * SK Iskandar Perdana (Zon, Tempat Keempat/Kelima, Tahun 1-6). Data sebenar tidak disentuh;
+ * data demo dimuat semula jika mod demo masih aktif. Selamat dijalankan berulang kali.
+ */
+function naikTarafSekolah() {
+  return denganKunci_(function () {
+    const sedia = bacaJadual_('senarai');
+    const tambah = [];
+    SEED_SENARAI.forEach(function (x) {
+      const r = sedia.filter(function (y) { return y.jenis === x[0] && y.nilai === x[1]; })[0];
+      if (!r) tambah.push({ jenis: x[0], nilai: x[1], urutan: x[2], aktif: true });
+      else if (r.urutan !== x[2]) kemaskiniBaris_('senarai', r._baris, { urutan: x[2] });
+    });
+    tambahBaris_('senarai', tambah);
+    if (getTetapan_('NAMA_SEKOLAH') === '[Nama Sekolah]') setTetapan_('NAMA_SEKOLAH', 'SK ISKANDAR PERDANA');
+    pasangDropdown_(ss_());
+    const demoAktif = getTetapan_('DEMO_AKTIF') === 'YA';
+    if (demoAktif) { clearDemoData(''); muatDemo(); }
+    const mesej = 'Naik taraf selesai. Pilihan ditambah: ' + tambah.length + '. Data demo dimuat semula: ' + (demoAktif ? 'ya' : 'tidak') + '.';
+    Logger.log(mesej);
+    return { ditambah: tambah.length, demoDimuat: demoAktif, mesej: mesej };
+  }, 30000);
 }

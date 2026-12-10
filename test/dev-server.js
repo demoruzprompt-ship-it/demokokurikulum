@@ -13,7 +13,8 @@ const kata = setup.kataLaluanAdmin;
 fs.writeFileSync(path.join(__dirname, '.dev-admin.txt'), 'username: admin\nkata laluan: ' + kata + '\n(data mock dalam memori, hilang bila pelayan dihentikan)\n');
 
 const indeks = () => fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8')
-  .replace('const API_URL = "";', 'const API_URL = "/api";');
+  .replace(/const API_URL = "[^"]*";/, 'const API_URL = "/api";');
+if (!indeks().includes('const API_URL = "/api";')) throw new Error('API_URL tidak dapat dihalakan ke mock');
 
 http.createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost');
