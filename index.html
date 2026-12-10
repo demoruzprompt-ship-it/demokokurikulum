@@ -132,6 +132,40 @@ svg.ikon { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-w
 .semak { display: flex; align-items: center; gap: 8px; min-height: 32px; }
 .semak input { width: 18px; height: 18px; }
 
+.privasi { margin-top: 16px; text-align: center; }
+
+/* Fasa 3-5 */
+.lencana.peringkat, .bar { background: #475569; }
+.lencana.peringkat { color: #fff; }
+.p-sekolah { background: var(--b-sekolah) !important; } .p-zon { background: var(--b-zon) !important; }
+.p-daerah { background: var(--b-daerah) !important; } .p-negeri { background: var(--b-negeri) !important; }
+.p-kebangsaan { background: var(--b-kebangsaan) !important; } .p-antarabangsa { background: var(--b-antarabangsa) !important; }
+.alat.empat { grid-template-columns: 2fr 1fr 1fr 1fr; }
+.alat.dua { grid-template-columns: 2fr 1fr; }
+textarea.input { resize: vertical; }
+.seksyen { margin-top: 24px; }
+.butiran { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0; }
+.butiran dt { color: var(--muted); }
+.butiran dd { margin: 0; overflow-wrap: anywhere; }
+.surat { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 0; }
+.surat + .surat { border-top: 1px solid var(--border); }
+.fail { display: inline-flex; align-items: center; }
+.btn.padam { color: var(--danger); font-size: 18px; min-width: 32px; }
+.zon-fail { border: 2px dashed #9AA4B2; border-radius: var(--radius); padding: 16px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 8px; overflow-wrap: anywhere; }
+.zon-fail.atas { border-color: var(--primary); background: var(--info-bg); }
+.pilih-senarai { max-height: 360px; overflow-y: auto; padding: 8px 16px; }
+.grid-nombor { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 16px; }
+.kad.nombor { text-align: center; padding: 16px; }
+.besar { font-size: 32px; font-weight: 700; color: var(--primary); }
+.besar-teks { min-height: 48px; display: flex; align-items: center; justify-content: center; }
+.bar-senarai { display: flex; flex-direction: column; gap: 8px; }
+.bar-baris { display: grid; grid-template-columns: 110px 1fr 40px; align-items: center; gap: 8px; }
+.bar-label { font-size: 13px; }
+.bar-trek { background: #EEF0F3; border-radius: 4px; height: 16px; overflow: hidden; }
+.bar { display: block; height: 100%; }
+.bar-nilai { text-align: right; }
+.jadual tr.jumlah td { font-weight: 700; border-top: 2px solid var(--primary); }
+
 @media (min-width: 768px) { .kandungan { padding-left: 24px; padding-right: 24px; } }
 @media (min-width: 1024px) {
   .hamburger, .tirai, .sidebar .pengguna-mobil { display: none !important; }
@@ -143,7 +177,8 @@ svg.ikon { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-w
   .btn, .input { min-height: 44px; }
   .kad { padding: 16px; }
   .btn.kecil { min-height: 44px; }
-  .alat { grid-template-columns: 1fr; }
+  .alat, .alat.empat, .alat.dua { grid-template-columns: 1fr; }
+  .btn.padam { min-width: 44px; }
   .semak { min-height: 44px; }
   .jadual, .jadual tbody, .jadual tr, .jadual td { display: block; }
   .jadual { border: 0; background: transparent; }
@@ -232,10 +267,10 @@ const simpan = {
 state.token = simpan.baca("kok_token");
 
 /* ===== API: POST text/plain (elak CORS preflight) ===== */
-async function api(action, data) {
+async function api(action, data, masaMs) {
   if (!API_URL) throw { kod: "TIADA_API", mesej: "API_URL belum ditetapkan dalam index.html." };
   const kawal = new AbortController();
-  const had = setTimeout(() => kawal.abort(), 30000);
+  const had = setTimeout(() => kawal.abort(), masaMs || 30000);
   let jawapan;
   try {
     const resp = await fetch(API_URL, {
@@ -311,8 +346,8 @@ function render() {
   const app = document.getElementById("app");
   document.body.classList.remove("drawer-open");
   const id = laluanSemasa();
-  if (!state.me || id !== state.laluanLalu) document.querySelectorAll("dialog.modal").forEach((d) => d.remove());
-  state.laluanLalu = id;
+  if (!state.me || location.hash !== state.laluanLalu) document.querySelectorAll("dialog.modal").forEach((d) => d.remove());
+  state.laluanLalu = location.hash;
 
   if (!state.me) {                       // belum login (atau sedang semak sesi)
     if (state.token) { app.replaceChildren(h("div", { class: "memuat" }, "Memuatkan...")); return; }
@@ -331,8 +366,14 @@ function render() {
   else if (!menu) { location.hash = "#/dashboard"; return; }
   else if (menu.admin && state.me.peranan !== "Admin") { isi = skrinTiadaKebenaran(); tajuk = "Tiada Kebenaran"; }
   else {
-    const SKRIN = { dashboard: skrinDashboard, murid: skrinMurid, "urus-murid": skrinUrusMurid, "urus-guru": skrinUrusGuru, tetapan: skrinTetapan };
-    isi = SKRIN[menu.id] ? SKRIN[menu.id]() : skrinBelumSedia(menu);
+    const [, a, b] = location.hash.replace(/^#\/?/, "").split("/");
+    const SKRIN = {
+      dashboard: skrinDashboard,
+      aktiviti: () => !a ? skrinAktiviti() : a === "baru" ? skrinBorangAktiviti() : b === "edit" ? skrinBorangAktiviti(a) : b === "tambah" ? skrinTambahMurid(a) : skrinButiranAktiviti(a),
+      murid: () => a ? skrinProfilMurid(a) : skrinMurid(),
+      statistik: skrinStatistik, "urus-murid": skrinUrusMurid, "urus-guru": skrinUrusGuru, tetapan: skrinTetapan
+    };
+    isi = SKRIN[menu.id]();
     tajuk = menu.label;
   }
 
@@ -455,7 +496,8 @@ function skrinLogin() {
     h("p", { class: "sub muted" }, "Log masuk untuk meneruskan"),
     API_URL ? null : h("div", { class: "kotak amaran", role: "alert" }, ikon("amaran"),
       h("div", {}, "API_URL belum ditetapkan. Buka index.html dan tampal Web app URL Apps Script pada baris ", h("code", {}, "const API_URL"), ".")),
-    notis, borang));
+    notis, borang,
+    h("p", { class: "caption privasi" }, "Sistem ini menyimpan data peribadi murid untuk rekod kokurikulum sekolah. Untuk guru dan pentadbir yang dibenarkan sahaja. Setiap log masuk dan akses fail direkodkan.")));
 }
 
 /* ===== S-14 Tukar Kata Laluan ===== */
@@ -581,7 +623,7 @@ function tajukHalaman(tajuk, ket, tindakan) {
 /* ===== S-08 Senarai Murid (juga digunakan oleh S-11 dengan butang Edit) ===== */
 function senaraiMurid(bolehEdit) {
   const bekas = h("div", {});
-  const tapis = { cari: "", kelas: "", status: "Aktif" };
+  const tapis = { cari: "", kelas: "", status: "Aktif", belum: false };
   function muat() {
     muatKe(bekas, () => api("listMurid"), (d) => {
       const kelas = [...new Set(d.murid.map((m) => m.kelas))].sort((a, b) => a.localeCompare(b, "ms", { numeric: true }));
@@ -593,9 +635,10 @@ function senaraiMurid(bolehEdit) {
           .map(([v, t]) => h("option", { value: v, selected: v === tapis.status }, t)));
       const lajur = [
         { label: "No. Murid", isih: (m) => m.no_murid, papar: (m) => m.no_murid },
-        { label: "Nama", isih: (m) => m.nama, papar: (m) => m.nama },
+        { label: "Nama", isih: (m) => m.nama, papar: (m) => h("a", { href: "#/murid/" + m.murid_id }, m.nama) },
         { label: "Kelas", isih: (m) => m.kelas, papar: (m) => m.kelas },
-        { label: "Jantina", papar: (m) => m.jantina || "-" },
+        bolehEdit ? { label: "Jantina", papar: (m) => m.jantina || "-" } : { label: "Penyertaan", isih: (m) => m.bil_penyertaan, papar: (m) => String(m.bil_penyertaan) },
+        ...(bolehEdit ? [] : [{ label: "Peringkat tertinggi", isih: (m) => d.peringkat.indexOf(m.peringkat_tertinggi) + 1, papar: (m) => lencanaPeringkat(m.peringkat_tertinggi) }]),
         { label: "Status", papar: (m) => lencana(m.status, m.status === "Aktif" ? "ok" : "") }
       ];
       if (bolehEdit) lajur.push({ label: "Tindakan", papar: (m) => butang("Edit", () => borangMurid(m, muat), "sekunder kecil", { "aria-label": "Edit " + m.nama }) });
@@ -604,13 +647,14 @@ function senaraiMurid(bolehEdit) {
         tapis.cari = cari.value; tapis.kelas = pKelas.value; tapis.status = pStatus.value;
         const q = tapis.cari.trim().toLowerCase();
         t.tetapkan(d.murid.filter((m) => (!q || m.nama.toLowerCase().includes(q) || m.no_murid.toLowerCase().includes(q)) &&
-          (!tapis.kelas || m.kelas === tapis.kelas) && (!tapis.status || m.status === tapis.status)), kekal);
+          (!tapis.kelas || m.kelas === tapis.kelas) && (!tapis.status || m.status === tapis.status) && (!tapis.belum || m.bil_penyertaan === 0)), kekal);
       }
       cari.addEventListener("input", () => guna());
       pKelas.addEventListener("change", () => guna());
       pStatus.addEventListener("change", () => guna());
       guna();
-      return h("div", {}, h("div", { class: "alat" }, cari, pKelas, pStatus), t.el);
+      const belum = h("label", { class: "semak" }, h("input", { type: "checkbox", checked: tapis.belum, onchange: (e) => { tapis.belum = e.target.checked; guna(); } }), "Belum pernah menyertai sahaja");
+      return h("div", {}, h("div", { class: "alat" }, cari, pKelas, pStatus), bolehEdit ? null : belum, t.el);
     });
   }
   muat();
@@ -618,8 +662,13 @@ function senaraiMurid(bolehEdit) {
 }
 
 function skrinMurid() {
+  let tindakan = null;
+  if (state.me.peranan === "Admin") {
+    const eks = butang("Eksport CSV", () => eksport(eks, { jenis: "murid" }), "sekunder");
+    tindakan = h("div", { class: "tindakan" }, eks, h("a", { class: "btn", href: "#/urus-murid" }, "Urus Murid"));
+  }
   return h("div", {},
-    tajukHalaman("Murid", "Cari dan tapis senarai murid.", state.me.peranan === "Admin" ? h("a", { class: "btn", href: "#/urus-murid" }, "Urus Murid") : null),
+    tajukHalaman("Murid", "Tekan nama murid untuk lihat penglibatan penuh.", tindakan),
     senaraiMurid(false).el);
 }
 
@@ -825,41 +874,421 @@ function skrinTetapan() {
     pilihanSenarai, h("div", { style: "margin-top:24px" }, demo));
 }
 
-/* ===== S-02 Dashboard (asas) ===== */
+/* ===== Komponen Fasa 3-5 ===== */
+const PENCAPAIAN_ASAS = "Penyertaan sahaja";
+function lencanaPeringkat(p) {
+  return p ? h("span", { class: "lencana peringkat p-" + p.toLowerCase().replace(/[^a-z]/g, "") }, p) : h("span", { class: "muted" }, "-");
+}
+function lencanaPencapaian(p) { return lencana(p, p === PENCAPAIAN_ASAS ? "" : "amaran"); }
+function tarikhPapar(iso) { return iso ? iso.split("-").reverse().join("/") : "-"; }
+function julatTarikh(a) {
+  return a.tarikh_tamat && a.tarikh_tamat !== a.tarikh_mula ? tarikhPapar(a.tarikh_mula) + " – " + tarikhPapar(a.tarikh_tamat) : tarikhPapar(a.tarikh_mula);
+}
+function pautanKembali(hash, teks) { return h("p", {}, h("a", { href: hash }, "← " + teks)); }
+function penapis(label, senarai, nilai, onchange) {
+  const s = h("select", { class: "input", "aria-label": label }, senarai.map((o) => {
+    const [v, t] = Array.isArray(o) ? o : [o, o];
+    return h("option", { value: v, selected: String(v) === String(nilai) }, t);
+  }));
+  s.addEventListener("change", () => onchange(s.value));
+  return s;
+}
+function kadNombor(nombor, label) {
+  return h("div", { class: "kad nombor" }, h("div", { class: "besar" }, String(nombor)), h("div", { class: "caption" }, label));
+}
+// Bar mendatar CSS: panjang ikut nilai tertinggi
+function barPeringkat(data) {
+  const maks = Math.max(1, ...data.map((d) => d.nilai));
+  return h("div", { class: "bar-senarai" }, data.map((d) => h("div", { class: "bar-baris" },
+    h("span", { class: "bar-label" }, d.label),
+    h("span", { class: "bar-trek" }, h("span", { class: "bar p-" + d.label.toLowerCase().replace(/[^a-z]/g, ""), style: "width:" + (d.nilai / maks * 100) + "%" })),
+    h("strong", { class: "bar-nilai" }, String(d.nilai)))));
+}
+
+/* ===== Fail: kecilkan gambar, muat naik, buka sebagai blob ===== */
+const MIME_SAH = ["application/pdf", "image/jpeg", "image/png"];
+
+async function kecilkanGambar(fail) {
+  if (fail.type !== "image/jpeg" && fail.type !== "image/png") return fail;
+  let img;
+  try { img = await createImageBitmap(fail); } catch (e) { return fail; }   // server akan menolak jika rosak
+  const skala = Math.min(1, 1600 / Math.max(img.width, img.height));
+  if (skala === 1 && fail.size < 1024 * 1024) return fail;
+  const c = document.createElement("canvas");
+  c.width = Math.round(img.width * skala); c.height = Math.round(img.height * skala);
+  const g = c.getContext("2d");
+  g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
+  g.drawImage(img, 0, 0, c.width, c.height);
+  const blob = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.8));
+  if (!blob || blob.size >= fail.size) return fail;
+  return new File([blob], fail.name.replace(/\.[^.]*$/, "") + ".jpg", { type: "image/jpeg" });
+}
+
+function keBase64(fail) {
+  return new Promise((selesai, ralat) => {
+    const r = new FileReader();
+    r.onload = () => selesai(String(r.result).split(",")[1] || "");
+    r.onerror = () => ralat({ mesej: "Fail tidak dapat dibaca." });
+    r.readAsDataURL(fail);
+  });
+}
+
+function pemilihFail() {
+  let dipilih = null;
+  const maks = state.me.maks_saiz_mb || 5;
+  const nama = h("div", { class: "caption" }, "PDF, JPG, PNG, maks " + maks + " MB");
+  const input = h("input", { type: "file", accept: ".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png", class: "sr-only", id: "pilih-fail", tabindex: "-1" });
+  const pilih = butang("Pilih fail", () => input.click(), "sekunder");
+  const zon = h("div", { class: "zon-fail" }, h("div", {}, "Seret fail ke sini atau"), pilih, nama, input);
+  function terima(f) {
+    if (!f) return;
+    dipilih = f;
+    nama.textContent = f.name + " (" + Math.max(1, Math.round(f.size / 1024)) + " KB)";
+  }
+  input.addEventListener("change", () => terima(input.files[0]));
+  zon.addEventListener("dragover", (e) => { e.preventDefault(); zon.classList.add("atas"); });
+  zon.addEventListener("dragleave", () => zon.classList.remove("atas"));
+  zon.addEventListener("drop", (e) => { e.preventDefault(); zon.classList.remove("atas"); terima(e.dataTransfer.files[0]); });
+  return {
+    el: zon,
+    async data() {
+      if (!dipilih) throw { mesej: "Sila pilih fail." };
+      if (!MIME_SAH.includes(dipilih.type)) throw { mesej: "Hanya fail PDF, JPG atau PNG dibenarkan." };
+      const f = await kecilkanGambar(dipilih);
+      if (f.size > maks * 1024 * 1024) throw { mesej: "Fail melebihi " + maks + " MB." };
+      return { nama_fail: f.name, mime_type: f.type, kandungan: await keBase64(f) };
+    }
+  };
+}
+
+// Modal borang umum: papar ralat dalam modal, lumpuhkan butang semasa hantar
+function modalBorang(tajuk, medanEl, teksSimpan, hantar) {
+  const ralat = h("div", { class: "kotak ralat", role: "alert", hidden: true });
+  const kemajuan = h("progress", { hidden: true, style: "width:100%", "aria-label": "Sedang menghantar" });
+  const ok = butang(teksSimpan, async () => {
+    ralat.hidden = true; ok.disabled = true; ok.textContent = "Menghantar..."; kemajuan.hidden = false;
+    try { await hantar(); d.close(); }
+    catch (err) { ralat.textContent = mesejRalat(err); ralat.hidden = false; }
+    finally { ok.disabled = false; ok.textContent = teksSimpan; kemajuan.hidden = true; }
+  });
+  const d = modal(tajuk, h("div", {}, medanEl, kemajuan, ralat), [butang("Batal", () => d.close(), "sekunder"), ok]);
+  return d;
+}
+
+/* ===== S-07 Muat Naik Sijil ===== */
+function modalSijil(peserta, selepas) {
+  const jenis = pilihan("f-jenis", "Jenis sijil", ["Penyertaan", "Pencapaian"], peserta.pencapaian === PENCAPAIAN_ASAS ? "Penyertaan" : "Pencapaian");
+  const fail = pemilihFail();
+  modalBorang("Muat naik sijil", h("div", {}, h("p", {}, h("strong", {}, peserta.nama)), jenis.el, fail.el,
+    h("p", { class: "petunjuk" }, "Sijil jenis sama yang lama akan diganti.")), "Muat Naik", async () => {
+    await api("uploadSijil", Object.assign({ penyertaan_id: peserta.penyertaan_id, jenis_sijil: jenis.input.value }, await fail.data()), 120000);
+    toast("Sijil dimuat naik."); selepas();
+  });
+}
+
+function modalSurat(aktiviti, selepas) {
+  const tajuk = medan("s-tajuk", "Tajuk surat", { type: "text", maxlength: 150, value: "Surat Pengiktirafan BSKK" });
+  const no = medan("s-no", "No. rujukan", { type: "text", maxlength: 80 }, null, false);
+  const tarikh = medan("s-tarikh", "Tarikh surat", { type: "date" }, null, false);
+  const fail = pemilihFail();
+  modalBorang("Muat naik surat BSKK", h("div", {}, tajuk.el, no.el, tarikh.el, fail.el), "Muat Naik", async () => {
+    await api("uploadSurat", Object.assign({ aktiviti_id: aktiviti.aktiviti_id, tajuk_surat: tajuk.input.value,
+      no_rujukan: no.input.value, tarikh_surat: tarikh.input.value }, await fail.data()), 120000);
+    toast("Surat dimuat naik."); selepas();
+  });
+}
+
+// Tab dibuka serta-merta (elak disekat pelayar), kemudian diisi dengan fail daripada server
+async function bukaFail(jenis, id) {
+  const tab = window.open("", "_blank");
+  if (tab) { tab.opener = null; tab.document.title = "Memuatkan fail..."; tab.document.body.textContent = "Memuatkan fail..."; }
+  try {
+    const f = await api("getFile", { jenis, id }, 120000);
+    if (!MIME_SAH.includes(f.mime_type)) throw { mesej: "Jenis fail tidak dibenarkan." };
+    const bait = Uint8Array.from(atob(f.kandungan), (c) => c.charCodeAt(0));
+    const url = URL.createObjectURL(new Blob([bait], { type: f.mime_type }));
+    if (tab && !tab.closed) tab.location.replace(url);
+    else muatTurun(url, f.nama_fail);
+    setTimeout(() => URL.revokeObjectURL(url), 300000);
+  } catch (err) {
+    if (tab) tab.close();
+    toast(mesejRalat(err), "ralat");
+  }
+}
+function muatTurun(url, nama) {
+  const a = h("a", { href: url, download: nama });
+  document.body.append(a); a.click(); a.remove();
+}
+async function eksport(btn, data) {
+  await denganButang(btn, async () => {
+    const r = await api("eksportCsv", data, 120000);
+    const url = URL.createObjectURL(new Blob([r.csv], { type: "text/csv;charset=utf-8" }));
+    muatTurun(url, r.nama_fail);
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    toast("Fail CSV dimuat turun.");
+  });
+}
+
+/* ===== S-03 Senarai Aktiviti ===== */
+const tapisAktiviti = { cari: "", tahun: "", peringkat: "", kategori: "" };
+function skrinAktiviti() {
+  const bekas = h("div", {});
+  muatKe(bekas, () => api("listAktiviti"), (d) => {
+    if (!d.aktiviti.length) return h("div", { class: "kad muted" }, "Belum ada aktiviti. Tekan Aktiviti Baharu.");
+    const unik = (k) => [...new Set(d.aktiviti.map((a) => String(a[k])))].sort();
+    const t = jadual([
+      { label: "Aktiviti", isih: (a) => a.nama_aktiviti, papar: (a) => h("a", { href: "#/aktiviti/" + a.aktiviti_id }, a.nama_aktiviti) },
+      { label: "Tarikh", isih: (a) => a.tarikh_mula, papar: (a) => tarikhPapar(a.tarikh_mula) },
+      { label: "Peringkat", isih: (a) => a.peringkat, papar: (a) => lencanaPeringkat(a.peringkat) },
+      { label: "Kategori", isih: (a) => a.kategori, papar: (a) => a.kategori },
+      { label: "Murid", isih: (a) => a.bil_murid, papar: (a) => String(a.bil_murid) },
+      { label: "Surat BSKK", papar: (a) => lencana(a.ada_surat ? "Surat ada" : "Belum ada surat", a.ada_surat ? "ok" : "amaran") }
+    ], "Tiada aktiviti sepadan dengan tapisan.");
+    const guna = () => {
+      const q = tapisAktiviti.cari.trim().toLowerCase();
+      t.tetapkan(d.aktiviti.filter((a) => (!q || a.nama_aktiviti.toLowerCase().includes(q)) &&
+        ["tahun", "peringkat", "kategori"].every((k) => !tapisAktiviti[k] || String(a[k]) === tapisAktiviti[k])));
+    };
+    const cari = h("input", { class: "input", type: "search", placeholder: "Cari nama aktiviti", "aria-label": "Cari aktiviti", value: tapisAktiviti.cari });
+    cari.addEventListener("input", () => { tapisAktiviti.cari = cari.value; guna(); });
+    const p = (k, label, semua) => penapis(label, [["", semua], ...unik(k)], tapisAktiviti[k], (v) => { tapisAktiviti[k] = v; guna(); });
+    const alat = h("div", { class: "alat empat" }, cari, p("tahun", "Tapis tahun", "Semua tahun"), p("peringkat", "Tapis peringkat", "Semua peringkat"), p("kategori", "Tapis kategori", "Semua kategori"));
+    guna();
+    return h("div", {}, alat, t.el);
+  });
+  return h("div", {}, tajukHalaman("Aktiviti", "Aktiviti kokurikulum yang direkod.", h("a", { class: "btn", href: "#/aktiviti/baru" }, "Aktiviti Baharu")), bekas);
+}
+
+/* ===== S-04 Borang Aktiviti ===== */
+function skrinBorangAktiviti(id) {
+  const bekas = h("div", {});
+  muatKe(bekas, () => Promise.all([api("getSenarai"), id ? api("getAktiviti", { aktiviti_id: id }) : null]), ([senarai, d]) => {
+    const a = d ? d.aktiviti : {};
+    if (d && !a.boleh_ubah) return h("div", { class: "kotak ralat" }, "Hanya pencipta aktiviti atau Admin boleh mengubahnya.");
+    const denganLama = (s, v) => (v && !s.includes(v) ? s.concat(v) : s);
+    const nama = medan("a-nama", "Nama aktiviti", { type: "text", maxlength: 150, value: a.nama_aktiviti || "" });
+    const kategori = pilihan("a-kategori", "Kategori *", [["", "Pilih..."], ...denganLama(senarai.kategori, a.kategori)], a.kategori || "");
+    const peringkat = pilihan("a-peringkat", "Peringkat *", [["", "Pilih..."], ...denganLama(senarai.peringkat, a.peringkat)], a.peringkat || "");
+    const mula = medan("a-mula", "Tarikh mula", { type: "date", value: a.tarikh_mula || "" });
+    const tamat = medan("a-tamat", "Tarikh tamat", { type: "date", value: a.tarikh_tamat || "" }, "Biar kosong jika sehari sahaja.", false);
+    const lokasi = medan("a-lokasi", "Lokasi", { type: "text", maxlength: 150, value: a.lokasi || "" }, null, false);
+    const penganjur = medan("a-penganjur", "Penganjur", { type: "text", maxlength: 150, value: a.penganjur || "" }, null, false);
+    const catatan = h("textarea", { class: "input", id: "a-catatan", rows: 3, maxlength: 500 }, a.catatan || "");
+    const ralat = h("div", { class: "kotak ralat", role: "alert", hidden: true });
+    const btn = h("button", { type: "submit", class: "btn" }, "Simpan");
+    return h("form", { class: "kad", style: "max-width:640px", novalidate: true, onsubmit: async (e) => {
+      e.preventDefault();
+      ralat.hidden = true; sedangHantar(btn, "Simpan", true);
+      try {
+        const r = await api("simpanAktiviti", { aktiviti_id: id || "", nama_aktiviti: nama.input.value, kategori: kategori.input.value,
+          peringkat: peringkat.input.value, tarikh_mula: mula.input.value, tarikh_tamat: tamat.input.value,
+          lokasi: lokasi.input.value, penganjur: penganjur.input.value, catatan: catatan.value });
+        toast("Aktiviti disimpan.");
+        location.hash = "#/aktiviti/" + r.aktiviti_id;
+      } catch (err) { ralat.textContent = mesejRalat(err); ralat.hidden = false; sedangHantar(btn, "Simpan", false); }
+    } },
+      nama.el, kategori.el, peringkat.el, mula.el, tamat.el, lokasi.el, penganjur.el,
+      h("div", { class: "medan" }, h("label", { for: "a-catatan" }, "Catatan"), catatan), ralat,
+      h("div", { class: "modal-butang" }, h("a", { class: "btn sekunder", href: id ? "#/aktiviti/" + id : "#/aktiviti" }, "Batal"), btn));
+  });
+  return h("div", {}, pautanKembali("#/aktiviti", "Senarai aktiviti"), tajukHalaman(id ? "Edit Aktiviti" : "Aktiviti Baharu"), bekas);
+}
+
+/* ===== S-05 Butiran Aktiviti ===== */
+function butangFail(jenis, id, teks, bolehPadam, namaPadam, selepasPadam) {
+  return h("span", { class: "fail" },
+    butang(teks, () => bukaFail(jenis, id), "sekunder kecil", { "aria-label": "Buka " + namaPadam }),
+    bolehPadam && selepasPadam ? butang("×", () => sahkan("Padam fail", "Padam " + namaPadam + "?", "Padam", true, async () => {
+      await api(jenis === "sijil" ? "padamSijil" : "padamSurat", jenis === "sijil" ? { sijil_id: id } : { surat_id: id });
+      toast("Fail dipadam."); selepasPadam();
+    }), "teks kecil padam", { "aria-label": "Padam " + namaPadam }) : null);
+}
+
+function modalPencapaian(p, selepas) {
+  api("getSenarai").then((s) => {
+    const senarai = s.pencapaian.includes(p.pencapaian) ? s.pencapaian : s.pencapaian.concat(p.pencapaian);
+    const pen = pilihan("e-pencapaian", "Pencapaian", senarai, p.pencapaian);
+    const catatan = medan("e-catatan", "Catatan", { type: "text", maxlength: 300, value: p.catatan || "" }, null, false);
+    modalBorang("Edit penyertaan", h("div", {}, h("p", {}, h("strong", {}, p.nama)), pen.el, catatan.el), "Simpan", async () => {
+      await api("kemaskiniPenyertaan", { penyertaan_id: p.penyertaan_id, pencapaian: pen.input.value, catatan: catatan.input.value });
+      toast("Penyertaan dikemas kini."); selepas();
+    });
+  }).catch((err) => toast(mesejRalat(err), "ralat"));
+}
+
+function skrinButiranAktiviti(id) {
+  const bekas = h("div", {});
+  function muat() {
+    muatKe(bekas, () => api("getAktiviti", { aktiviti_id: id }), (d) => {
+      const a = d.aktiviti;
+      const t = jadual([
+        { label: "Nama", isih: (p) => p.nama, papar: (p) => h("a", { href: "#/murid/" + p.murid_id }, p.nama) },
+        { label: "Kelas", isih: (p) => p.kelas, papar: (p) => p.kelas },
+        { label: "Pencapaian", isih: (p) => p.pencapaian, papar: (p) => h("span", {}, lencanaPencapaian(p.pencapaian), p.catatan ? h("div", { class: "caption" }, p.catatan) : null) },
+        { label: "Sijil", papar: (p) => h("div", { class: "tindakan" },
+          p.sijil.length ? p.sijil.map((s) => butangFail("sijil", s.sijil_id, s.jenis_sijil, s.boleh_padam, "sijil " + s.jenis_sijil + " " + p.nama, muat))
+            : lencana("Belum ada sijil", "amaran"),
+          butang("+ Sijil", () => modalSijil(p, muat), "kecil", { "aria-label": "Muat naik sijil " + p.nama })) },
+        { label: "Tindakan", papar: (p) => p.boleh_ubah ? h("div", { class: "tindakan" },
+          butang("Edit", () => modalPencapaian(p, muat), "sekunder kecil", { "aria-label": "Edit penyertaan " + p.nama }),
+          butang("Buang", () => sahkan("Buang penyertaan", "Buang " + p.nama + " daripada aktiviti ini?", "Buang", true, async () => {
+            await api("padamPenyertaan", { penyertaan_id: p.penyertaan_id }); toast("Penyertaan dibuang."); muat();
+          }), "sekunder kecil", { "aria-label": "Buang " + p.nama })) : "-" }
+      ], "Belum ada murid dalam aktiviti ini.");
+      t.tetapkan(d.peserta);
+      const butiran = [["Tarikh", julatTarikh(a)], ["Kategori", a.kategori], ["Lokasi", a.lokasi], ["Penganjur", a.penganjur], ["Catatan", a.catatan], ["Direkod oleh", a.dicipta_oleh]];
+      return h("div", {},
+        h("div", { class: "tajuk-halaman baris-tajuk" }, h("div", {}, h("h1", {}, a.nama_aktiviti), lencanaPeringkat(a.peringkat)),
+          a.boleh_ubah ? h("div", { class: "tindakan" }, h("a", { class: "btn sekunder", href: "#/aktiviti/" + id + "/edit" }, "Edit"),
+            butang("Padam", () => sahkan("Padam aktiviti", "Padam \"" + a.nama_aktiviti + "\" bersama semua rekod penyertaannya?", "Padam", true, async () => {
+              await api("padamAktiviti", { aktiviti_id: id }); toast("Aktiviti dipadam."); location.hash = "#/aktiviti";
+            }), "bahaya")) : null),
+        h("dl", { class: "kad butiran" }, butiran.filter(([, v]) => v).map(([k, v]) => [h("dt", {}, k), h("dd", {}, v)])),
+        h("div", { class: "baris-tajuk seksyen" }, h("h2", {}, "Murid terlibat (" + d.peserta.length + ")"),
+          h("a", { class: "btn", href: "#/aktiviti/" + id + "/tambah" }, "Tambah Murid")),
+        t.el,
+        h("div", { class: "baris-tajuk seksyen" }, h("h2", {}, "Surat BSKK"), butang("Muat Naik Surat", () => modalSurat(a, muat), "sekunder")),
+        d.surat.length ? h("div", { class: "kad" }, d.surat.map((s) => h("div", { class: "surat" },
+          h("div", {}, h("strong", {}, s.tajuk_surat), h("div", { class: "caption" }, [s.no_rujukan, s.tarikh_surat ? tarikhPapar(s.tarikh_surat) : ""].filter(Boolean).join(" • "))),
+          butangFail("surat", s.surat_id, "Buka", s.boleh_padam, "surat " + s.tajuk_surat, muat))))
+          : h("div", { class: "kad" }, lencana("Belum ada surat", "amaran")));
+    });
+  }
+  muat();
+  return h("div", {}, pautanKembali("#/aktiviti", "Senarai aktiviti"), bekas);
+}
+
+/* ===== S-06 Tambah Murid pada Aktiviti ===== */
+function skrinTambahMurid(id) {
+  const bekas = h("div", {});
+  muatKe(bekas, () => Promise.all([api("getAktiviti", { aktiviti_id: id }), api("listMurid"), api("getSenarai")]), ([d, lm, senarai]) => {
+    const sudah = new Set(d.peserta.map((p) => p.murid_id));
+    const calon = lm.murid.filter((m) => m.status === "Aktif" && !sudah.has(m.murid_id));
+    const dipilih = new Set();
+    const HAD = 60;
+    let q = "", kelas = "";
+    const senaraiEl = h("div", { class: "kad pilih-senarai" }), kira = h("p", { class: "caption", "aria-live": "polite" });
+    const simpanBtn = butang("Simpan", () => denganButang(simpanBtn, async () => {
+      const r = await api("tambahPenyertaan", { aktiviti_id: id, murid_ids: [...dipilih], pencapaian: pen.input.value }, 60000);
+      toast(r.ditambah + " murid ditambah." + (r.duplikat.length ? " " + r.duplikat.length + " sudah direkod." : ""));
+      location.hash = "#/aktiviti/" + id;
+    }).then(kemas));
+    function kemas() {
+      simpanBtn.textContent = "Simpan (" + dipilih.size + " murid)";
+      simpanBtn.disabled = dipilih.size === 0;
+    }
+    const tapis = () => calon.filter((m) => (!q || m.nama.toLowerCase().includes(q) || m.no_murid.toLowerCase().includes(q)) && (!kelas || m.kelas === kelas));
+    function lukis() {
+      const s = tapis();
+      senaraiEl.replaceChildren(...(s.length ? s.slice(0, HAD).map((m) => h("label", { class: "semak" },
+        h("input", { type: "checkbox", checked: dipilih.has(m.murid_id), onchange: (e) => { if (e.target.checked) dipilih.add(m.murid_id); else dipilih.delete(m.murid_id); kemas(); } }),
+        h("span", {}, m.nama, h("span", { class: "caption" }, " • " + m.kelas)))) : [h("p", { class: "muted" }, "Tiada murid sepadan.")]));
+      kira.textContent = s.length > HAD ? "Menunjukkan " + HAD + " daripada " + s.length + ". Tapis kelas atau cari nama." : s.length + " murid.";
+    }
+    const cari = h("input", { class: "input", type: "search", placeholder: "Cari nama atau no. murid", "aria-label": "Cari murid" });
+    cari.addEventListener("input", () => { q = cari.value.trim().toLowerCase(); lukis(); });
+    const kelasSemua = [...new Set(calon.map((m) => m.kelas))].sort((a, b) => a.localeCompare(b, "ms", { numeric: true }));
+    const pKelas = penapis("Tapis kelas", [["", "Semua kelas"], ...kelasSemua], "", (v) => { kelas = v; lukis(); });
+    const pen = pilihan("t-pencapaian", "Pencapaian untuk murid dipilih", senarai.pencapaian, PENCAPAIAN_ASAS);
+    lukis(); kemas();
+    return h("div", {}, h("p", {}, h("strong", {}, d.aktiviti.nama_aktiviti), " ", lencanaPeringkat(d.aktiviti.peringkat)),
+      h("div", { class: "alat dua" }, cari, pKelas),
+      h("div", { class: "tindakan" },
+        butang("Pilih semua dipapar", () => { tapis().slice(0, HAD).forEach((m) => dipilih.add(m.murid_id)); lukis(); kemas(); }, "sekunder kecil"),
+        butang("Kosongkan pilihan", () => { dipilih.clear(); lukis(); kemas(); }, "teks kecil")),
+      kira, senaraiEl, h("div", { style: "max-width:360px;margin-top:16px" }, pen.el),
+      h("div", { class: "modal-butang", style: "max-width:360px" }, h("a", { class: "btn sekunder", href: "#/aktiviti/" + id }, "Batal"), simpanBtn));
+  });
+  return h("div", {}, pautanKembali("#/aktiviti/" + id, "Butiran aktiviti"), tajukHalaman("Tambah Murid"), bekas);
+}
+
+/* ===== S-09 Profil Penglibatan Murid ===== */
+function skrinProfilMurid(id) {
+  const bekas = h("div", {});
+  muatKe(bekas, () => api("getMuridProfil", { murid_id: id }), (d) => {
+    const m = d.murid;
+    const t = jadual([
+      { label: "Aktiviti", isih: (x) => x.nama_aktiviti, papar: (x) => h("a", { href: "#/aktiviti/" + x.aktiviti_id }, x.nama_aktiviti) },
+      { label: "Tarikh", isih: (x) => x.tarikh_mula, papar: (x) => tarikhPapar(x.tarikh_mula) },
+      { label: "Peringkat", papar: (x) => lencanaPeringkat(x.peringkat) },
+      { label: "Pencapaian", papar: (x) => lencanaPencapaian(x.pencapaian) },
+      { label: "Sijil", papar: (x) => x.sijil.length ? h("div", { class: "tindakan" }, x.sijil.map((s) => butangFail("sijil", s.sijil_id, s.jenis_sijil, false, "sijil " + s.jenis_sijil + " " + x.nama_aktiviti))) : lencana("Belum ada sijil", "amaran") },
+      { label: "Surat BSKK", papar: (x) => x.surat.length ? h("div", { class: "tindakan" }, x.surat.map((s) => butangFail("surat", s.surat_id, "Surat", false, s.tajuk_surat))) : "-" }
+    ], "Murid ini belum pernah menyertai aktiviti.");
+    t.tetapkan(d.penyertaan);
+    return h("div", {},
+      h("div", { class: "tajuk-halaman" }, h("h1", {}, m.nama),
+        h("p", { class: "muted" }, m.no_murid + " • " + m.kelas + " • ", lencana(m.status, m.status === "Aktif" ? "ok" : ""))),
+      h("div", { class: "grid-nombor" }, kadNombor(d.jumlah, "Jumlah penyertaan"),
+        h("div", { class: "kad nombor" }, h("div", { class: "besar-teks" }, lencanaPeringkat(d.peringkat_tertinggi)), h("div", { class: "caption" }, "Peringkat tertinggi"))),
+      h("div", { class: "kad seksyen" }, h("h3", {}, "Ikut peringkat"), barPeringkat(d.pecahan.map((p) => ({ label: p.peringkat, nilai: p.bilangan })))),
+      h("h2", { class: "seksyen" }, "Senarai aktiviti"), t.el);
+  });
+  return h("div", {}, pautanKembali("#/murid", "Senarai murid"), bekas);
+}
+
+/* ===== S-10 Statistik ===== */
+function skrinStatistik() {
+  const bekas = h("div", {}), alat = h("div", { class: "alat" });
+  const tapis = { tahun: state.me.tahun_semasa || "", kategori: "", tingkatan: "" };
+  function muat() {
+    muatKe(bekas, () => api("statistik", tapis), (s) => {
+      if (!alat.childNodes.length) binaAlat(s);
+      const t = h("table", { class: "jadual" },
+        h("thead", {}, h("tr", {}, ["Peringkat", "Murid unik", "Penyertaan", "Pencapaian"].map((x) => h("th", { scope: "col" }, x)))),
+        h("tbody", {},
+          s.peringkat.map((p) => h("tr", {}, h("td", { "data-label": "Peringkat" }, lencanaPeringkat(p.peringkat)),
+            h("td", { "data-label": "Murid unik" }, String(p.murid)), h("td", { "data-label": "Penyertaan" }, String(p.penyertaan)), h("td", { "data-label": "Pencapaian" }, String(p.pencapaian)))),
+          h("tr", { class: "jumlah" }, h("td", { "data-label": "Peringkat" }, "Jumlah"),
+            h("td", { "data-label": "Murid unik" }, String(s.jumlah.murid)), h("td", { "data-label": "Penyertaan" }, String(s.jumlah.penyertaan)), h("td", { "data-label": "Pencapaian" }, String(s.jumlah.pencapaian)))));
+      return h("div", {},
+        t, h("p", { class: "caption" }, "Jumlah murid unik mengira setiap murid sekali sahaja, walaupun menyertai beberapa peringkat."),
+        h("div", { class: "kad seksyen" }, h("h3", {}, "Murid unik ikut peringkat"), barPeringkat(s.peringkat.map((p) => ({ label: p.peringkat, nilai: p.murid })))));
+    });
+  }
+  function binaAlat(s) {
+    const set = (k) => (v) => { tapis[k] = v; muat(); };
+    api("getSenarai").then((l) => {
+      alat.replaceChildren(
+        penapis("Tahun aktiviti", [["", "Semua tahun"], ...s.senarai_tahun], tapis.tahun, set("tahun")),
+        penapis("Kategori", [["", "Semua kategori"], ...l.kategori], tapis.kategori, set("kategori")),
+        penapis("Tahun murid", [["", "Semua murid (Tahun 1-6)"], ...[1, 2, 3, 4, 5, 6].map((n) => [String(n), "Tahun " + n])], tapis.tingkatan, set("tingkatan")));
+    }).catch((err) => toast(mesejRalat(err), "ralat"));
+  }
+  const eks = butang("Eksport CSV", () => eksport(eks, Object.assign({ jenis: "statistik" }, tapis)), "sekunder");
+  muat();
+  return h("div", {}, tajukHalaman("Statistik", "Penyertaan mengikut peringkat.", eks), alat, bekas);
+}
+
+/* ===== S-02 Dashboard ===== */
+function ringkasanAdmin() {
+  const bekas = h("div", {});
+  muatKe(bekas, () => api("statistik", { tahun: state.me.tahun_semasa }), (s) => h("div", {},
+    h("div", { class: "grid-nombor" }, kadNombor(s.jumlah_murid, "Murid aktif"), kadNombor(s.jumlah.murid, "Murid terlibat"),
+      kadNombor(s.jumlah_aktiviti, "Aktiviti"), kadNombor(s.jumlah.penyertaan, "Penyertaan")),
+    h("div", { class: "kad seksyen" }, h("h3", {}, "Murid terlibat ikut peringkat, " + state.me.tahun_semasa),
+      barPeringkat(s.peringkat.map((p) => ({ label: p.peringkat, nilai: p.murid }))))));
+  return bekas;
+}
+function aktivitiTerkini() {
+  const bekas = h("div", {});
+  muatKe(bekas, () => api("listAktiviti"), (d) => d.aktiviti.length
+    ? h("div", { class: "kad" }, d.aktiviti.slice(0, 5).map((a) => h("div", { class: "surat" },
+        h("div", {}, h("a", { href: "#/aktiviti/" + a.aktiviti_id }, a.nama_aktiviti), h("div", { class: "caption" }, tarikhPapar(a.tarikh_mula) + " • " + a.bil_murid + " murid")),
+        lencanaPeringkat(a.peringkat))))
+    : h("div", { class: "kad muted" }, "Belum ada aktiviti. Tekan Aktiviti Baharu."));
+  return bekas;
+}
 function skrinDashboard() {
   const me = state.me;
   const admin = me.peranan === "Admin";
-  const pintas = [
-    { hash: "#/aktiviti", label: "Aktiviti", ket: "Lihat dan cipta aktiviti kokurikulum.", ikon: "kalendar", fasa: 3 },
-    { hash: "#/murid", label: "Senarai Murid", ket: "Cari murid dan semak penglibatan.", ikon: "murid", fasa: 2 }
-  ];
-  if (admin) pintas.push(
-    { hash: "#/statistik", label: "Statistik", ket: "Murid unik mengikut peringkat.", ikon: "carta", fasa: 5 },
-    { hash: "#/urus-murid", label: "Urus Murid", ket: "Import senarai murid dari Excel.", ikon: "muatnaik", fasa: 2 },
-    { hash: "#/urus-guru", label: "Urus Guru", ket: "Tambah guru dan reset kata laluan.", ikon: "guru", fasa: 2 },
-    { hash: "#/tetapan", label: "Tetapan & Demo", ket: "Nama sekolah dan kosongkan data demo.", ikon: "tetapan", fasa: 2 });
-  const tamat = me.sesi_tamat ? new Date(me.sesi_tamat).toLocaleTimeString("ms-MY", { hour: "numeric", minute: "2-digit" }) : "";
-
   return h("div", {},
-    h("div", { class: "tajuk-halaman" }, h("h1", {}, "Dashboard"),
-      h("p", { class: "muted" }, "Selamat datang, " + me.nama + ". ", h("span", { class: "lencana " + (admin ? "admin" : "") }, me.peranan))),
+    tajukHalaman("Dashboard", "Selamat datang, " + me.nama + ".", h("div", { class: "tindakan" },
+      h("a", { class: "btn", href: "#/aktiviti/baru" }, "Aktiviti Baharu"), h("a", { class: "btn sekunder", href: "#/murid" }, "Cari Murid"))),
     admin && me.demo_aktif ? h("div", { class: "kotak amaran", role: "status" }, ikon("amaran"),
       h("div", {}, h("strong", {}, "Mod demo aktif. "), "Data dan akaun guru demo masih ada. Kosongkan di ", h("a", { href: "#/tetapan" }, "Tetapan & Demo"), " sebelum guna data sebenar.")) : null,
-    h("div", { class: "kad" },
-      h("h3", {}, me.nama_sekolah || "Dashboard Kokurikulum"),
-      h("p", { class: "muted" }, "Tahun semasa: " + (me.tahun_semasa || "-") + (tamat ? " • Sesi tamat pada " + tamat : ""))),
-    h("h2", { style: "margin-top:24px" }, "Jalan pintas"),
-    h("div", { class: "grid-kad", style: "margin-top:8px" }, pintas.map((p) =>
-      h("a", { class: "kad pintas", href: p.hash }, h("span", { class: "tajuk" }, ikon(p.ikon), p.label), h("span", { class: "muted" }, p.ket),
-        p.fasa > 2 ? h("span", { class: "lencana fasa" }, "Dibina dalam Fasa " + p.fasa) : null))));
-}
-
-function skrinBelumSedia(menu) {
-  return h("div", {},
-    h("div", { class: "tajuk-halaman" }, h("h1", {}, menu.label), h("p", { class: "muted" }, menu.skrin)),
-    h("div", { class: "kad" }, h("h3", {}, "Skrin ini belum dibina"),
-      h("p", { class: "muted" }, "Dijadualkan dalam Fasa " + menu.fasa + " mengikut IPD. Menu dan kawalan akses sudah berfungsi."),
-      h("a", { class: "btn sekunder", href: "#/dashboard" }, "Kembali ke Dashboard")));
+    admin ? ringkasanAdmin() : null,
+    h("h2", { class: "seksyen" }, "Aktiviti terkini"), aktivitiTerkini());
 }
 
 function skrinTiadaKebenaran() {

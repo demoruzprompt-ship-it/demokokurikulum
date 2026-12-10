@@ -37,9 +37,9 @@ ujian('guru boleh listMurid, getMuridProfil, getSenarai, getTetapanAwam', () => 
 console.log('\n== Murid ==');
 ujian('listMurid tidak mendedahkan no_kp penuh', () => {
   sihat(A('simpanMurid', { nama: 'ujian kp', kelas: '1 Amanah', no_kp: '150101-10-1234' }));
-  const r = sihat(G('listMurid')).murid.filter(x => x.nama === 'Ujian Kp')[0];
+  const r = sihat(A('listMurid')).murid.filter(x => x.nama === 'Ujian Kp')[0];
   eq(r.no_kp_akhir, '1234'); eq(r.no_kp, undefined);
-  assert(!JSON.stringify(sihat(G('listMurid'))).includes('150101101234'));
+  assert(!JSON.stringify(sihat(A('listMurid'))).includes('150101101234'));
 });
 const TAMPAL = ['Nama\tKelas', 'NUR AISYAH BINTI KAMAL\t4 Dinamik', 'muthu a/l raju\tTahun 5 Elit', 'Ali bin Abu\t6 Fikrah',
   'Ali Bin Abu\t6 Fikrah', '', '\t3 Cemerlang', 'Tanpa Kelas\t', 'Murid Tingkatan\t7 Gigih'].join('\n');
@@ -76,7 +76,7 @@ ujian('import 1200 murid sekaligus berjaya', () => {
   const baris = ['Nama\tKelas'];
   for (let i = 0; i < 1200; i++) baris.push('Murid Pukal ' + i + '\t' + (1 + i % 6) + ' Pukal');
   eq(sihat(A('importMurid', { teks: baris.join('\n'), sahkan: true })).dimasukkan, 1200);
-  assert(sihat(G('listMurid')).murid.length > 1230);
+  assert(sihat(A('listMurid')).murid.length > 1230);
 });
 ujian('input formula disimpan sebagai teks, bukan formula', () => {
   sihat(A('simpanMurid', { nama: 'Formula Ujian', kelas: '=1+1', tingkatan: 1 }));
