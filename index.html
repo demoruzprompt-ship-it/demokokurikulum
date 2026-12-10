@@ -3,10 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#1D4E89">
+<meta name="theme-color" content="#0047C7">
 <meta name="referrer" content="no-referrer">
 <title>Dashboard Kokurikulum</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231D4E89'/%3E%3Crect x='6' y='6' width='4' height='20' fill='%23F2A900'/%3E%3Crect x='14' y='12' width='12' height='3' fill='white'/%3E%3Crect x='14' y='18' width='12' height='3' fill='white'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230047C7'/%3E%3Crect x='6' y='6' width='4' height='20' fill='%23E30613'/%3E%3Crect x='14' y='12' width='12' height='3' fill='white'/%3E%3Crect x='14' y='18' width='12' height='3' fill='white'/%3E%3C/svg%3E">
 <style>
 :root {
   --primary: #1D4E89; --primary-dark: #163b69; --gold: #F2A900; --bg: #F5F7FA; --surface: #FFFFFF;
@@ -167,12 +170,6 @@ textarea.input { resize: vertical; }
 .jadual tr.jumlah td { font-weight: 700; border-top: 2px solid var(--primary); }
 
 @media (min-width: 768px) { .kandungan { padding-left: 24px; padding-right: 24px; } }
-@media (min-width: 1024px) {
-  .hamburger, .tirai, .sidebar .pengguna-mobil { display: none !important; }
-  .sidebar { transform: none; }
-  .kandungan { margin-left: var(--sidebar-w); }
-  .topbar .pengguna { display: flex; }
-}
 @media (max-width: 767px) {
   .btn, .input { min-height: 44px; }
   .kad { padding: 16px; }
@@ -190,6 +187,83 @@ textarea.input { resize: vertical; }
   .tindakan { justify-content: flex-end; }
 }
 @media (prefers-reduced-motion: reduce) { .sidebar { transition: none; } }
+
+/* ===== Tema: kad putih bulat, latar biru lembut, menu pil ===== */
+:root {
+  --primary: #0047C7; --primary-dark: #00359A; --navy: #0B1437; --merah: #E30613; --gold: #E30613;
+  --bg: #E6EFFF; --surface: #FFFFFF; --text: #0B1437; --muted: #55617E; --border: #DCE5F6; --info-bg: #EAF1FF;
+  --radius: 14px; --shadow: 0 8px 28px rgba(20, 50, 120, .09); --topbar-h: 64px;
+  --font: "Manrope", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+}
+body { background: linear-gradient(180deg, #E1ECFF 0%, #EEF4FF 100%) fixed; }
+h1 { font-size: 28px; font-weight: 800; letter-spacing: -.02em; }
+h2 { font-weight: 700; letter-spacing: -.01em; }
+h3 { font-weight: 700; }
+:focus-visible { outline-color: #FF9F1C; }
+
+.btn { border-radius: 999px; padding-left: 20px; padding-right: 20px; font-weight: 700; font-size: 14px; }
+.btn.sekunder { border-color: var(--border); background: #F3F7FF; }
+.btn.sekunder:hover { background: #E3ECFF; }
+.btn.teks { padding-left: 10px; padding-right: 10px; }
+.input { border-color: #C3D0EA; border-radius: var(--radius); background: #FAFCFF; padding-left: 16px; }
+.kad { border-radius: 24px; border-color: #EDF2FC; box-shadow: var(--shadow); }
+.kotak { border-radius: 18px; }
+.kotak.ralat { border-color: #F7B9BD; }
+.lencana { padding: 4px 12px; font-weight: 700; }
+.toast { border-radius: 16px; }
+.modal { border-radius: 24px; }
+
+.topbar { top: 8px; left: 8px; right: 8px; border: 0; border-radius: 22px; box-shadow: var(--shadow); padding: 0 16px 0 20px; }
+.topbar .sekolah { color: var(--navy); font-weight: 800; display: flex; align-items: center; gap: 10px; }
+.topbar .sekolah::before { content: ""; width: 34px; height: 34px; flex: none; border-radius: 50%;
+  background: linear-gradient(#fff, #fff) center / 14px 3px no-repeat, linear-gradient(#fff, #fff) center / 3px 14px no-repeat, var(--merah); }
+.sidebar { top: calc(var(--topbar-h) + 16px); bottom: 8px; left: 8px; border: 0; border-radius: 22px; box-shadow: var(--shadow); padding: 12px 8px; transform: translateX(-110%); }
+.tirai { inset: 0; top: calc(var(--topbar-h) + 12px); background: rgba(11, 20, 55, .35); }
+.nav a, .nav button { border: 0; border-radius: 999px; font-weight: 600; color: var(--navy); }
+.nav a:hover, .nav button:hover { background: var(--info-bg); }
+.nav a[aria-current="page"] { background: var(--navy); color: #fff; font-weight: 700; }
+.kandungan { padding-top: calc(var(--topbar-h) + 32px); }
+#toasts { top: 84px; }
+
+.tajuk-halaman.hero { background: linear-gradient(120deg, #00175A 0%, #0047C7 100%); color: #fff; border-radius: 24px; padding: 24px; box-shadow: var(--shadow); }
+.tajuk-halaman.hero .muted { color: #CFDCFF; }
+.tajuk-halaman.hero .btn { background: #fff; border-color: #fff; color: var(--primary); }
+.tajuk-halaman.hero .btn.sekunder { background: rgba(255,255,255,.12); border-color: rgba(255,255,255,.35); color: #fff; }
+
+.jadual { border: 0; border-collapse: separate; border-spacing: 0; border-radius: 20px; overflow: hidden; box-shadow: var(--shadow); }
+.jadual th { background: #EDF3FF; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; font-size: 12px; padding: 14px 16px; }
+.jadual th button { text-transform: inherit; letter-spacing: inherit; }
+.jadual td { padding: 12px 16px; border-top-color: #EAF0FB; overflow-wrap: break-word; }
+.jadual tbody tr:nth-child(even) { background: #FAFCFF; }
+
+.besar { font-size: 44px; font-weight: 500; letter-spacing: -.03em; line-height: 1.2; }
+.kad.nombor { padding: 20px 16px; }
+.bar-trek, .bar { border-radius: 999px; }
+.bar-trek { background: #E8EEF9; height: 12px; }
+.zon-fail { border-color: #B5C6EA; border-radius: 18px; }
+.rahsia { border-radius: var(--radius); }
+.login-kad { padding: 32px; }
+.login-kad h1 { color: var(--navy); }
+.logo-mini { width: 56px; height: 56px; }
+
+@media (min-width: 1100px) {
+  .hamburger, .tirai, .sidebar .pengguna-mobil { display: none !important; }
+  .topbar .pengguna { display: flex; font-weight: 600; }
+  .topbar { left: max(16px, calc(50% - 616px)); right: max(16px, calc(50% - 616px)); top: 12px; }
+  .sidebar { transform: none; top: 86px; bottom: auto; left: max(16px, calc(50% - 616px)); right: max(16px, calc(50% - 616px)); width: auto; padding: 6px; overflow-x: auto; flex-direction: row; }
+  .nav { display: flex; align-items: center; justify-content: center; gap: 2px; width: 100%; }
+  .nav a, .nav button { width: auto; flex: none; min-height: 40px; padding: 6px 14px; gap: 8px; font-size: 14px; white-space: nowrap; }
+  .nav .pemisah { width: 1px; height: 24px; margin: 0 6px; }
+  /* Tukar kata laluan dan log keluar: ikon sahaja supaya muat satu baris */
+  .nav .pemisah ~ * { font-size: 0; gap: 0; padding: 6px 10px; }
+  .kandungan { padding-top: 168px; }
+  #toasts { top: 150px; }
+}
+@media (max-width: 767px) {
+  h1 { font-size: 24px; }
+  .jadual { box-shadow: none; border-radius: 0; overflow: visible; }
+  .jadual tr { border-radius: 18px; box-shadow: var(--shadow); border-color: #EDF2FC; }
+}
 </style>
 </head>
 <body>
@@ -245,8 +319,8 @@ function ikon(nama) {
 function logo() {
   const NS = "http://www.w3.org/2000/svg", s = document.createElementNS(NS, "svg");
   s.setAttribute("viewBox", "0 0 32 32"); s.setAttribute("class", "logo-mini"); s.setAttribute("aria-hidden", "true");
-  [{ width: 32, height: 32, rx: 7, fill: "#1D4E89" }, { x: 6, y: 6, width: 4, height: 20, fill: "#F2A900" },
-   { x: 14, y: 12, width: 12, height: 3, fill: "#fff" }, { x: 14, y: 18, width: 12, height: 3, fill: "#fff" }]
+  [{ width: 32, height: 32, rx: 16, fill: "#E30613" }, { x: 9, y: 9, width: 3, height: 14, fill: "#fff" },
+   { x: 15, y: 11, width: 9, height: 3, fill: "#fff" }, { x: 15, y: 18, width: 9, height: 3, fill: "#fff" }]
     .forEach((a) => { const r = document.createElementNS(NS, "rect"); Object.entries(a).forEach(([k, v]) => r.setAttribute(k, v)); s.append(r); });
   return s;
 }
@@ -399,8 +473,8 @@ function shell(isi, idAktif) {
   const nav = h("nav", { class: "nav", "aria-label": "Menu utama" },
     terhad ? null : senarai.map((m) => h("a", { href: m.hash, onclick: tutupLaci, "aria-current": m.id === idAktif ? "page" : null }, ikon(m.ikon), m.label)),
     terhad ? null : h("div", { class: "pemisah" }),
-    terhad ? null : h("a", { href: "#/tukar-kata-laluan", onclick: tutupLaci, "aria-current": idAktif === "tukar-kata-laluan" ? "page" : null }, ikon("kunci"), "Tukar Kata Laluan"),
-    h("button", { type: "button", onclick: logKeluar }, ikon("keluar"), "Log Keluar"));
+    terhad ? null : h("a", { href: "#/tukar-kata-laluan", onclick: tutupLaci, "aria-current": idAktif === "tukar-kata-laluan" ? "page" : null, title: "Tukar Kata Laluan", "aria-label": "Tukar Kata Laluan" }, ikon("kunci"), "Tukar Kata Laluan"),
+    h("button", { type: "button", onclick: logKeluar, title: "Log Keluar", "aria-label": "Log Keluar" }, ikon("keluar"), "Log Keluar"));
 
   const hamburger = h("button", { class: "hamburger", type: "button", "aria-label": "Buka menu", "aria-expanded": "false", "aria-controls": "sidebar",
     onclick: (e) => {
@@ -1203,8 +1277,26 @@ function skrinTambahMurid(id) {
 }
 
 /* ===== S-09 Profil Penglibatan Murid ===== */
+// Daftarkan murid ini ke satu lagi aktiviti terus dari profilnya
+function modalTambahPenyertaan(murid, sudahDisertai, selepas) {
+  Promise.all([api("listAktiviti"), api("getSenarai")]).then(([l, s]) => {
+    const baki = l.aktiviti.filter((a) => !sudahDisertai.has(a.aktiviti_id));
+    const akt = pilihan("tp-aktiviti", "Aktiviti / pertandingan", [["", "Pilih aktiviti..."],
+      ...baki.map((a) => [a.aktiviti_id, a.nama_aktiviti + " (" + a.peringkat + ", " + tarikhPapar(a.tarikh_mula) + ")"])], "");
+    const pen = pilihan("tp-pencapaian", "Pencapaian", s.pencapaian, PENCAPAIAN_ASAS);
+    const d = modalBorang("Tambah penyertaan", h("div", {}, h("p", {}, h("strong", {}, murid.nama)), akt.el, pen.el,
+      h("p", { class: "petunjuk" }, "Pertandingan belum ada dalam senarai? ",
+        h("a", { href: "#/aktiviti/baru", onclick: () => d.close() }, "Cipta aktiviti baharu"), " dahulu.")), "Simpan", async () => {
+      if (!akt.input.value) throw { mesej: "Sila pilih aktiviti." };
+      await api("tambahPenyertaan", { aktiviti_id: akt.input.value, murid_ids: [murid.murid_id], pencapaian: pen.input.value });
+      toast("Penyertaan ditambah. Tekan + Sijil untuk muat naik sijil."); selepas();
+    });
+  }).catch((err) => toast(mesejRalat(err), "ralat"));
+}
+
 function skrinProfilMurid(id) {
   const bekas = h("div", {});
+  function muat() {
   muatKe(bekas, () => api("getMuridProfil", { murid_id: id }), (d) => {
     const m = d.murid;
     const t = jadual([
@@ -1212,18 +1304,25 @@ function skrinProfilMurid(id) {
       { label: "Tarikh", isih: (x) => x.tarikh_mula, papar: (x) => tarikhPapar(x.tarikh_mula) },
       { label: "Peringkat", papar: (x) => lencanaPeringkat(x.peringkat) },
       { label: "Pencapaian", papar: (x) => lencanaPencapaian(x.pencapaian) },
-      { label: "Sijil", papar: (x) => x.sijil.length ? h("div", { class: "tindakan" }, x.sijil.map((s) => butangFail("sijil", s.sijil_id, s.jenis_sijil, false, "sijil " + s.jenis_sijil + " " + x.nama_aktiviti))) : lencana("Belum ada sijil", "amaran") },
-      { label: "Surat BSKK", papar: (x) => x.surat.length ? h("div", { class: "tindakan" }, x.surat.map((s) => butangFail("surat", s.surat_id, "Surat", false, s.tajuk_surat))) : "-" }
-    ], "Murid ini belum pernah menyertai aktiviti.");
+      { label: "Sijil", papar: (x) => h("div", { class: "tindakan" },
+        x.sijil.length ? x.sijil.map((s) => butangFail("sijil", s.sijil_id, s.jenis_sijil, s.boleh_padam, "sijil " + s.jenis_sijil + " " + x.nama_aktiviti, muat))
+          : lencana("Belum ada sijil", "amaran"),
+        butang("+ Sijil", () => modalSijil({ penyertaan_id: x.penyertaan_id, nama: m.nama + " \u2013 " + x.nama_aktiviti, pencapaian: x.pencapaian }, muat), "kecil", { "aria-label": "Muat naik sijil " + x.nama_aktiviti })) },
+      { label: "Surat BSKK", papar: (x) => x.surat.length ? h("div", { class: "tindakan" }, x.surat.map((s) => butangFail("surat", s.surat_id, "Surat", false, s.tajuk_surat))) : "-" },
+      { label: "Tindakan", papar: (x) => x.boleh_ubah ? butang("Edit", () => modalPencapaian({ penyertaan_id: x.penyertaan_id, nama: m.nama, pencapaian: x.pencapaian, catatan: x.catatan }, muat), "sekunder kecil", { "aria-label": "Edit penyertaan " + x.nama_aktiviti }) : "-" }
+    ], "Murid ini belum pernah menyertai aktiviti. Tekan Tambah Penyertaan.");
     t.tetapkan(d.penyertaan);
     return h("div", {},
-      h("div", { class: "tajuk-halaman" }, h("h1", {}, m.nama),
-        h("p", { class: "muted" }, m.no_murid + " • " + m.kelas + " • ", lencana(m.status, m.status === "Aktif" ? "ok" : ""))),
+      h("div", { class: "tajuk-halaman baris-tajuk" }, h("div", {}, h("h1", {}, m.nama),
+        h("p", { class: "muted" }, m.no_murid + " \u2022 " + m.kelas + " \u2022 ", lencana(m.status, m.status === "Aktif" ? "ok" : ""))),
+        m.status === "Aktif" ? butang("Tambah Penyertaan", () => modalTambahPenyertaan(m, new Set(d.penyertaan.map((x) => x.aktiviti_id)), muat)) : null),
       h("div", { class: "grid-nombor" }, kadNombor(d.jumlah, "Jumlah penyertaan"),
         h("div", { class: "kad nombor" }, h("div", { class: "besar-teks" }, lencanaPeringkat(d.peringkat_tertinggi)), h("div", { class: "caption" }, "Peringkat tertinggi"))),
       h("div", { class: "kad seksyen" }, h("h3", {}, "Ikut peringkat"), barPeringkat(d.pecahan.map((p) => ({ label: p.peringkat, nilai: p.bilangan })))),
       h("h2", { class: "seksyen" }, "Senarai aktiviti"), t.el);
   });
+  }
+  muat();
   return h("div", {}, pautanKembali("#/murid", "Senarai murid"), bekas);
 }
 
@@ -1282,9 +1381,11 @@ function aktivitiTerkini() {
 function skrinDashboard() {
   const me = state.me;
   const admin = me.peranan === "Admin";
+  const kepala = tajukHalaman("Dashboard", "Selamat datang, " + me.nama + ".", h("div", { class: "tindakan" },
+    h("a", { class: "btn", href: "#/aktiviti/baru" }, "Aktiviti Baharu"), h("a", { class: "btn sekunder", href: "#/murid" }, "Cari Murid")));
+  kepala.classList.add("hero");
   return h("div", {},
-    tajukHalaman("Dashboard", "Selamat datang, " + me.nama + ".", h("div", { class: "tindakan" },
-      h("a", { class: "btn", href: "#/aktiviti/baru" }, "Aktiviti Baharu"), h("a", { class: "btn sekunder", href: "#/murid" }, "Cari Murid"))),
+    kepala,
     admin && me.demo_aktif ? h("div", { class: "kotak amaran", role: "status" }, ikon("amaran"),
       h("div", {}, h("strong", {}, "Mod demo aktif. "), "Data dan akaun guru demo masih ada. Kosongkan di ", h("a", { href: "#/tetapan" }, "Tetapan & Demo"), " sebelum guna data sebenar.")) : null,
     admin ? ringkasanAdmin() : null,

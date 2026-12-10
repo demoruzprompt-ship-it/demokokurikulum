@@ -733,6 +733,54 @@ function muatDemo() {
   });
 }
 
+// Ujian beban: jalankan dari editor Apps Script. Tambah 1,200 murid, 150 aktiviti dan 3,000 penyertaan
+// REKAAN (ditanda demo), kemudian ukur masa bacaan utama. Buang semula dengan "Kosongkan Data Demo".
+function ujiBeban() {
+  if (getTetapan_('DEMO_AKTIF') !== 'YA') throw new Error('Mod demo tidak aktif. Ujian beban hanya untuk sebelum guna data sebenar.');
+  if (bacaJadual_('murid').some(function (m) { return !m.is_demo; })) {
+    throw new Error('Sudah ada murid sebenar dalam sistem. Ujian beban dibatalkan.');
+  }
+  const N_MURID = 1200, N_AKTIVITI = 150, N_SEORANG = 20;
+  denganKunci_(function () {
+    if (bacaJadual_('murid').some(function (m) { return String(m.murid_id).indexOf('M-beban') === 0; })) return;
+    const kini = new Date(), tahun = parseInt(formatTarikh_(kini, 'yyyy'), 10);
+    const kelas = ['Amanah', 'Bestari', 'Cerdik', 'Dinamik', 'Efisien', 'Fitrah'];
+    const peringkat = ['Sekolah', 'Zon', 'Daerah', 'Negeri', 'Kebangsaan', 'Antarabangsa'];
+    const pencapaian = ['Penyertaan sahaja', 'Johan', 'Naib Johan', 'Tempat Ketiga'];
+    const sukan = ['Bola Sepak', 'Bola Baling', 'Badminton', 'Olahraga', 'Catur'];
+    const murid = [], aktiviti = [], penyertaan = [];
+    for (let i = 0; i < N_MURID; i++) {
+      const th = (i % 6) + 1;
+      murid.push({ murid_id: 'M-beban' + p4_(i + 1), no_murid: 'UB' + p4_(i + 1), nama: 'Murid Ujian ' + p4_(i + 1), no_kp: '',
+        jantina: i % 2 ? 'P' : 'L', tingkatan: th, kelas: th + ' ' + kelas[Math.floor(i / 6) % 6], status: 'Aktif', created_at: kini, is_demo: true });
+    }
+    for (let i = 0; i < N_AKTIVITI; i++) {
+      const tarikh = tarikhDari_(tahun + '-' + ('0' + (i % 12 + 1)).slice(-2) + '-' + ('0' + (i % 28 + 1)).slice(-2));
+      aktiviti.push({ aktiviti_id: 'A-beban' + p4_(i + 1), nama_aktiviti: 'Ujian ' + sukan[i % 5] + ' ' + (i + 1), kategori: 'Sukan & Permainan',
+        peringkat: peringkat[i % 6], tarikh_mula: tarikh, tarikh_tamat: tarikh, tahun: tahun, lokasi: 'Ujian', penganjur: 'Ujian',
+        catatan: 'Data ujian beban', created_by: DEMO_PENGGUNA[i % 2][0], created_at: kini, dipadam: false, is_demo: true });
+      for (let j = 0; j < N_SEORANG; j++) {
+        const n = penyertaan.length;
+        penyertaan.push({ penyertaan_id: 'N-beban' + p4_(n + 1), aktiviti_id: 'A-beban' + p4_(i + 1), murid_id: 'M-beban' + p4_((n * 7) % N_MURID + 1),
+          pencapaian: pencapaian[n % 4], catatan: '', created_by: DEMO_PENGGUNA[i % 2][0], created_at: kini, dipadam: false, is_demo: true });
+      }
+    }
+    tambahBaris_('murid', murid);
+    tambahBaris_('aktiviti', aktiviti);
+    tambahBaris_('penyertaan', penyertaan);
+  });
+  if (SpreadsheetApp.flush) SpreadsheetApp.flush();
+  const konteks = { pengguna: bacaJadual_('pengguna').filter(function (p) { return p.peranan === 'Admin'; })[0] };
+  const hasil = {};
+  [['Senarai murid', aksiListMurid_], ['Senarai aktiviti', aksiListAktiviti_], ['Statistik', aksiStatistik_]].forEach(function (u) {
+    const mula = Date.now();
+    u[1]({}, konteks);
+    hasil[u[0]] = ((Date.now() - mula) / 1000).toFixed(1) + ' saat';
+  });
+  Logger.log(JSON.stringify(hasil, null, 2));
+  return hasil;
+}
+
 // 0.5 Kosongkan demo dan penjagaan mingguan
 function clearDemoData(penggunaId) {
   return denganKunci_(function () {
@@ -1968,7 +2016,8 @@ function aksiGetMuridProfil_(data, konteks) {
   const senarai = penglibatan_().filter(function (x) { return x.m.murid_id === m.murid_id; }).map(function (x) {
     return { penyertaan_id: x.p.penyertaan_id, aktiviti_id: x.a.aktiviti_id, nama_aktiviti: x.a.nama_aktiviti,
       kategori: x.a.kategori, peringkat: x.a.peringkat, tarikh_mula: isoTarikh_(x.a.tarikh_mula),
-      pencapaian: x.p.pencapaian, sijil: sijil[x.p.penyertaan_id] || [], surat: surat[x.a.aktiviti_id] || [] };
+      pencapaian: x.p.pencapaian, catatan: x.p.catatan, boleh_ubah: bolehUbah_(konteks, x.p.created_by),
+      sijil: sijil[x.p.penyertaan_id] || [], surat: surat[x.a.aktiviti_id] || [] };
   });
   senarai.sort(function (a, b) { return b.tarikh_mula.localeCompare(a.tarikh_mula); });
   let tertinggi = '';
