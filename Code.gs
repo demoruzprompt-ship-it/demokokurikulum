@@ -2061,7 +2061,50 @@ function kiraStatistik_(data) {
     peringkat: peringkat, jumlah: kira(rekod),
     jumlah_murid: muridAktif.length,
     jumlah_aktiviti: aktiviti.filter(function (a) { return (!tahun || a.tahun === tahun) && (!kategori || a.kategori === kategori); }).length,
-    senarai_tahun: Object.keys(tahunAda).filter(String).sort().reverse()
+    senarai_tahun: Object.keys(tahunAda).filter(String).sort().reverse(),
+    carta: kiraCarta_(rekod, muridAktif, kira)
+  };
+}
+
+// Data untuk carta Dashboard dan Statistik. Hanya jumlah, tiada nama murid.
+function kiraCarta_(rekod, muridAktif, kira) {
+  const ikut = function (fn) { return rekod.filter(fn); };
+  const jantina = [['Lelaki', 'L'], ['Perempuan', 'P'], ['Tidak dinyatakan', '']].map(function (j) {
+    return { label: j[0], nilai: kira(ikut(function (x) { return (x.m.jantina || '') === j[1]; })).murid };
+  });
+  const peringkatJantina = susunanPeringkat_().map(function (nama) {
+    const di = ikut(function (x) { return x.a.peringkat === nama; });
+    return { label: nama,
+      lelaki: kira(di.filter(function (x) { return x.m.jantina === 'L'; })).murid,
+      perempuan: kira(di.filter(function (x) { return x.m.jantina === 'P'; })).murid };
+  });
+  const bulanan = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+  const kategori = {}, pencapaian = {}, kelas = {};
+  rekod.forEach(function (x) {
+    const bulan = Number(String(isoTarikh_(x.a.tarikh_mula)).substr(5, 2));
+    if (bulan >= 1 && bulan <= 12) bulanan[bulan - 1]++;
+    kategori[x.a.kategori] = (kategori[x.a.kategori] || 0) + 1;
+    if (x.p.pencapaian !== PENCAPAIAN_WAJIB) pencapaian[x.p.pencapaian] = (pencapaian[x.p.pencapaian] || 0) + 1;
+    kelas[x.m.kelas] = (kelas[x.m.kelas] || 0) + 1;
+  });
+  const senarai = function (peta, susunan) {
+    const kunci = susunan.filter(function (k) { return peta[k]; })
+      .concat(Object.keys(peta).filter(function (k) { return susunan.indexOf(k) < 0; }));
+    return kunci.map(function (k) { return { label: k, nilai: peta[k] }; });
+  };
+  return {
+    jantina: jantina,
+    peringkat_jantina: peringkatJantina,
+    bulanan: bulanan,
+    kategori: senarai(kategori, senaraiAktif_('kategori')),
+    pencapaian: senarai(pencapaian, senaraiAktif_('pencapaian')),
+    tahun_murid: [1, 2, 3, 4, 5, 6].map(function (n) {
+      return { label: 'Tahun ' + n,
+        terlibat: kira(ikut(function (x) { return x.m.tingkatan === n; })).murid,
+        jumlah: muridAktif.filter(function (m) { return m.tingkatan === n; }).length };
+    }),
+    kelas: Object.keys(kelas).map(function (k) { return { label: k, nilai: kelas[k] }; })
+      .sort(function (a, b) { return b.nilai - a.nilai || a.label.localeCompare(b.label); }).slice(0, 8)
   };
 }
 

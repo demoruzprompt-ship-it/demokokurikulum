@@ -257,7 +257,56 @@ h3 { font-weight: 700; }
   /* Tukar kata laluan dan log keluar: ikon sahaja supaya muat satu baris */
   .nav .pemisah ~ * { font-size: 0; gap: 0; padding: 6px 10px; }
   .kandungan { padding-top: 168px; }
+  /* Tutup kandungan yang diskrol di belakang menu */
+  .kandungan::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 144px; background: #E2EDFF; z-index: 15; }
   #toasts { top: 150px; }
+}
+/* Carta */
+.grid-carta { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin-top: 16px; }
+.kad-carta { min-width: 0; display: flex; flex-direction: column; }
+.kad-carta h3 { font-size: 18px; margin-bottom: 0; }
+.kad-carta > .caption { margin-bottom: 16px; }
+.carta-kosong { margin: auto; padding: 32px 0; }
+.grid-nombor.ringkas { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+.carta-tegak { display: flex; align-items: stretch; gap: 12px; overflow-x: auto; padding-top: 4px; }
+.carta-tegak .lajur { flex: 1 1 0; min-width: 64px; display: flex; flex-direction: column; }
+.carta-tegak .ruang { height: 240px; display: flex; align-items: flex-end; justify-content: center; gap: 4px; border-bottom: 2px solid #C9D6F0; }
+.carta-tegak .tiang-bekas { flex: 1; max-width: 88px; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
+.carta-tegak .tiang-bekas strong { font-size: 18px; font-weight: 800; line-height: 1.6; }
+.carta-tegak.kumpulan .tiang-bekas { max-width: 48px; }
+.carta-tegak.kumpulan .tiang-bekas strong { font-size: 14px; }
+/* Ruang 28px di atas untuk nombor */
+.carta-tegak .tiang { width: 100%; max-height: calc(100% - 30px); min-height: 3px; border-radius: 10px 10px 0 0; background: var(--primary); }
+.carta-tegak .label-lajur { text-align: center; font-size: 12px; font-weight: 700; color: var(--muted); padding-top: 8px; line-height: 1.3; }
+.legenda { display: flex; flex-wrap: wrap; gap: 16px; margin-bottom: 12px; font-size: 13px; font-weight: 700; }
+.legenda i, .donat li i { display: inline-block; width: 12px; height: 12px; border-radius: 4px; margin-right: 6px; flex: none; }
+.donat { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 20px; }
+.donat svg { width: 200px; height: 200px; flex: none; }
+.donat-nombor { font-size: 36px; font-weight: 800; fill: var(--navy); }
+.donat-unit { font-size: 13px; fill: var(--muted); }
+.donat ul { list-style: none; margin: 0; padding: 0; flex: 1; min-width: 200px; }
+.donat li { display: flex; align-items: center; gap: 4px; padding: 6px 0; }
+.donat li strong { margin-left: auto; padding-left: 8px; white-space: nowrap; }
+.carta-skrol { overflow-x: auto; }
+.carta-garis { width: 100%; min-width: 520px; height: auto; max-height: 320px; display: block; }
+.carta-garis .grid { stroke: #E3EAF8; stroke-width: 1; }
+.carta-garis .luas { fill: rgba(0, 71, 199, .12); }
+.carta-garis .garis { fill: none; stroke: #0047C7; stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; }
+.carta-garis .titik { fill: #0047C7; stroke: #fff; stroke-width: 2; }
+.carta-garis .nilai { font-size: 13px; font-weight: 800; fill: var(--navy); }
+.carta-garis .paksi { font-size: 12px; fill: var(--muted); }
+@media (min-width: 900px) {
+  .grid-carta { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .grid-carta > .lebar { grid-column: 1 / -1; }
+}
+@media (max-width: 767px) {
+  .grid-nombor.ringkas { grid-template-columns: repeat(2, 1fr); }
+  .carta-tegak { gap: 4px; }
+  .kad-carta { padding-left: 12px; padding-right: 12px; }
+  .carta-tegak .ruang { height: 200px; }
+  .carta-tegak .lajur { min-width: 42px; }
+  .carta-tegak.kumpulan .ruang { gap: 2px; }
+  .carta-tegak .label-lajur { font-size: 10px; overflow-wrap: anywhere; }
 }
 @media (max-width: 767px) {
   h1 { font-size: 24px; }
@@ -970,13 +1019,119 @@ function penapis(label, senarai, nilai, onchange) {
 function kadNombor(nombor, label) {
   return h("div", { class: "kad nombor" }, h("div", { class: "besar" }, String(nombor)), h("div", { class: "caption" }, label));
 }
-// Bar mendatar CSS: panjang ikut nilai tertinggi
-function barPeringkat(data) {
-  const maks = Math.max(1, ...data.map((d) => d.nilai));
-  return h("div", { class: "bar-senarai" }, data.map((d) => h("div", { class: "bar-baris" },
-    h("span", { class: "bar-label" }, d.label),
-    h("span", { class: "bar-trek" }, h("span", { class: "bar p-" + d.label.toLowerCase().replace(/[^a-z]/g, ""), style: "width:" + (d.nilai / maks * 100) + "%" })),
-    h("strong", { class: "bar-nilai" }, String(d.nilai)))));
+/* ===== Carta (CSS dan SVG, tanpa library) ===== */
+const WARNA_KATEGORI = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300"];
+const WARNA_JANTINA = { "Lelaki": "#0047C7", "Perempuan": "#E8710A", "Tidak dinyatakan": "#9AA4B2" };
+const BULAN = ["Jan", "Feb", "Mac", "Apr", "Mei", "Jun", "Jul", "Ogo", "Sep", "Okt", "Nov", "Dis"];
+
+function svg(tag, atribut, ...anak) {
+  const e = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  Object.entries(atribut || {}).forEach(([k, v]) => e.setAttribute(k, String(v)));
+  anak.flat().forEach((c) => { if (c !== null && c !== undefined) e.append(c.nodeType ? c : document.createTextNode(String(c))); });
+  return e;
+}
+const kelasPeringkat = (nama) => "p-" + String(nama).toLowerCase().replace(/[^a-z]/g, "");
+
+function kadCarta(tajuk, ket, isi, lebar) {
+  return h("section", { class: "kad kad-carta" + (lebar ? " lebar" : "") },
+    h("h3", {}, tajuk), ket ? h("p", { class: "caption" }, ket) : null, isi);
+}
+const tiadaData = () => h("p", { class: "muted carta-kosong" }, "Belum ada data untuk dipaparkan.");
+
+function legenda(siri) {
+  return h("div", { class: "legenda" }, siri.map((x) => h("span", {}, h("i", { style: "background:" + x.warna }), x.nama)));
+}
+
+// Bar menegak. data: [{label}], siri: [{nama, nilai(d), warna, kelas(d)}]; lebih satu siri = bar berkumpulan
+function cartaTegak(data, siri) {
+  const nilai = data.map((d) => siri.map((x) => x.nilai(d)));
+  const maks = Math.max(0, ...nilai.flat());
+  if (!maks) return tiadaData();
+  return h("div", {},
+    siri.length > 1 ? legenda(siri) : null,
+    h("div", { class: "carta-tegak" + (siri.length > 1 ? " kumpulan" : "") }, data.map((d, i) => h("div", { class: "lajur" },
+      h("div", { class: "ruang" }, siri.map((x, j) => h("div", { class: "tiang-bekas", title: d.label + (siri.length > 1 ? ", " + x.nama : "") + ": " + nilai[i][j] },
+        h("strong", {}, String(nilai[i][j])),
+        h("div", { class: "tiang " + (x.kelas ? x.kelas(d) : ""), style: "height:" + (nilai[i][j] / maks * 100) + "%;" + (x.warna ? "background:" + x.warna : "") })))),
+      h("span", { class: "label-lajur" }, d.label)))));
+}
+
+// Donat (pai berlubang): untuk bahagian daripada jumlah, sedikit kategori sahaja
+function cartaDonat(data, warna, unit) {
+  const ada = data.filter((d) => d.nilai > 0);
+  const jumlah = ada.reduce((a, d) => a + d.nilai, 0);
+  if (!jumlah) return tiadaData();
+  const R = 70, LILIT = 2 * Math.PI * R;
+  let mula = 0;
+  const hirisan = ada.map((d, i) => {
+    const panjang = d.nilai / jumlah * LILIT;
+    const c = svg("circle", { cx: 100, cy: 100, r: R, fill: "none", stroke: warna(d, i), "stroke-width": 40,
+      "stroke-dasharray": Math.max(0, panjang - (ada.length > 1 ? 2 : 0)) + " " + LILIT, "stroke-dashoffset": -mula, transform: "rotate(-90 100 100)" },
+      svg("title", {}, d.label + ": " + d.nilai));
+    mula += panjang;
+    return c;
+  });
+  return h("div", { class: "donat" },
+    svg("svg", { viewBox: "0 0 200 200", role: "img", "aria-label": ada.map((d) => d.label + " " + d.nilai).join(", ") }, hirisan,
+      svg("text", { x: 100, y: 100, "text-anchor": "middle", class: "donat-nombor" }, jumlah),
+      svg("text", { x: 100, y: 122, "text-anchor": "middle", class: "donat-unit" }, unit)),
+    h("ul", {}, ada.map((d, i) => h("li", {}, h("i", { style: "background:" + warna(d, i) }), h("span", {}, d.label),
+      h("strong", {}, d.nilai + " (" + Math.round(d.nilai / jumlah * 100) + "%)")))));
+}
+
+// Garisan: perubahan mengikut bulan
+function cartaGaris(nilai) {
+  const maks = Math.max(0, ...nilai);
+  if (!maks) return tiadaData();
+  const L = 720, T = 250, kiri = 24, atas = 28, bawah = 214;
+  const x = (i) => kiri + i * (L - 2 * kiri) / (nilai.length - 1);
+  const y = (v) => bawah - v / maks * (bawah - atas);
+  const titik = nilai.map((v, i) => x(i) + "," + y(v));
+  return h("div", { class: "carta-skrol" }, svg("svg", { viewBox: "0 0 " + L + " " + T, class: "carta-garis", role: "img",
+    "aria-label": "Penyertaan setiap bulan: " + nilai.map((v, i) => BULAN[i] + " " + v).join(", ") },
+    [0, .5, 1].map((p) => svg("line", { x1: kiri, x2: L - kiri, y1: y(maks * p), y2: y(maks * p), class: "grid" })),
+    svg("polygon", { points: x(0) + "," + bawah + " " + titik.join(" ") + " " + x(nilai.length - 1) + "," + bawah, class: "luas" }),
+    svg("polyline", { points: titik.join(" "), class: "garis" }),
+    nilai.map((v, i) => [
+      svg("circle", { cx: x(i), cy: y(v), r: 5, class: "titik" }, svg("title", {}, BULAN[i] + ": " + v)),
+      v ? svg("text", { x: x(i), y: y(v) - 12, "text-anchor": "middle", class: "nilai" }, v) : null,
+      svg("text", { x: x(i), y: 238, "text-anchor": "middle", class: "paksi" }, BULAN[i])
+    ])));
+}
+
+function kadRingkasan(s) {
+  const peratus = s.jumlah_murid ? Math.min(100, Math.round(s.jumlah.murid / s.jumlah_murid * 100)) : 0;
+  return h("div", { class: "grid-nombor ringkas" }, kadNombor(s.jumlah_murid, "Murid aktif"), kadNombor(s.jumlah.murid, "Murid terlibat"),
+    kadNombor(peratus + "%", "Kadar penglibatan"), kadNombor(s.jumlah_aktiviti, "Aktiviti"),
+    kadNombor(s.jumlah.penyertaan, "Penyertaan"), kadNombor(s.jumlah.pencapaian, "Pencapaian"));
+}
+
+// Senarai kad carta. penuh = paparan Statistik; jika tidak, paparan ringkas Dashboard.
+function gridCarta(s, penuh) {
+  const c = s.carta;
+  const kadPeringkat = kadCarta("Murid terlibat ikut peringkat", "Bilangan murid unik pada setiap peringkat pertandingan.",
+    cartaTegak(s.peringkat.map((p) => ({ label: p.peringkat, nilai: p.murid })), [{ nama: "Murid", nilai: (d) => d.nilai, kelas: (d) => kelasPeringkat(d.label) }]), true);
+  if (!c) return h("div", { class: "grid-carta" }, kadPeringkat,
+    h("div", { class: "kotak info lebar", role: "status" }, "Carta lain akan muncul selepas Code.gs baharu di-deploy dalam Apps Script."));
+  const jantina = kadCarta("Lelaki dan perempuan", "Murid unik yang terlibat.",
+    cartaDonat(c.jantina, (d) => WARNA_JANTINA[d.label], "murid"));
+  const kategori = kadCarta("Penyertaan ikut kategori", "Sukan, unit beruniform, kelab dan lain-lain.",
+    cartaDonat(c.kategori, (d, i) => WARNA_KATEGORI[i % WARNA_KATEGORI.length], "penyertaan"));
+  const bulanan = kadCarta("Penyertaan setiap bulan", "Mengikut tarikh mula aktiviti.", cartaGaris(c.bulanan), true);
+  const menang = kadCarta("Pencapaian dimenangi", "Tidak termasuk penyertaan sahaja.",
+    cartaTegak(c.pencapaian, [{ nama: "Bilangan", nilai: (d) => d.nilai, warna: "#E8A100" }]), true);
+  if (!penuh) return h("div", { class: "grid-carta" }, kadPeringkat, jantina, kategori, bulanan, menang);
+  return h("div", { class: "grid-carta" }, kadPeringkat, jantina, kategori,
+    kadCarta("Lelaki dan perempuan ikut peringkat", "Murid unik pada setiap peringkat.",
+      cartaTegak(c.peringkat_jantina, [{ nama: "Lelaki", nilai: (d) => d.lelaki, warna: WARNA_JANTINA.Lelaki },
+        { nama: "Perempuan", nilai: (d) => d.perempuan, warna: WARNA_JANTINA.Perempuan }]), true),
+    bulanan,
+    kadCarta("Penglibatan ikut tahun murid", "Jumlah murid berbanding yang terlibat.",
+      cartaTegak(c.tahun_murid, [{ nama: "Jumlah murid", nilai: (d) => d.jumlah, warna: "#B7C9EE" },
+        { nama: "Terlibat", nilai: (d) => d.terlibat, warna: "#0047C7" }]), true),
+    menang,
+    kadCarta("Kelas paling aktif", "8 kelas dengan penyertaan terbanyak.",
+      cartaTegak(c.kelas, [{ nama: "Penyertaan", nilai: (d) => d.nilai, warna: "#1B8A6B" }]), true));
 }
 
 /* ===== Fail: kecilkan gambar, muat naik, buka sebagai blob ===== */
@@ -1318,7 +1473,7 @@ function skrinProfilMurid(id) {
         m.status === "Aktif" ? butang("Tambah Penyertaan", () => modalTambahPenyertaan(m, new Set(d.penyertaan.map((x) => x.aktiviti_id)), muat)) : null),
       h("div", { class: "grid-nombor" }, kadNombor(d.jumlah, "Jumlah penyertaan"),
         h("div", { class: "kad nombor" }, h("div", { class: "besar-teks" }, lencanaPeringkat(d.peringkat_tertinggi)), h("div", { class: "caption" }, "Peringkat tertinggi"))),
-      h("div", { class: "kad seksyen" }, h("h3", {}, "Ikut peringkat"), barPeringkat(d.pecahan.map((p) => ({ label: p.peringkat, nilai: p.bilangan })))),
+      h("div", { class: "kad seksyen" }, h("h3", {}, "Ikut peringkat"), cartaTegak(d.pecahan.map((p) => ({ label: p.peringkat, nilai: p.bilangan })), [{ nama: "Penyertaan", nilai: (x) => x.nilai, kelas: (x) => kelasPeringkat(x.label) }])),
       h("h2", { class: "seksyen" }, "Senarai aktiviti"), t.el);
   });
   }
@@ -1341,8 +1496,9 @@ function skrinStatistik() {
           h("tr", { class: "jumlah" }, h("td", { "data-label": "Peringkat" }, "Jumlah"),
             h("td", { "data-label": "Murid unik" }, String(s.jumlah.murid)), h("td", { "data-label": "Penyertaan" }, String(s.jumlah.penyertaan)), h("td", { "data-label": "Pencapaian" }, String(s.jumlah.pencapaian)))));
       return h("div", {},
-        t, h("p", { class: "caption" }, "Jumlah murid unik mengira setiap murid sekali sahaja, walaupun menyertai beberapa peringkat."),
-        h("div", { class: "kad seksyen" }, h("h3", {}, "Murid unik ikut peringkat"), barPeringkat(s.peringkat.map((p) => ({ label: p.peringkat, nilai: p.murid })))));
+        kadRingkasan(s), gridCarta(s, true),
+        h("h2", { class: "seksyen" }, "Jadual ikut peringkat"),
+        t, h("p", { class: "caption" }, "Jumlah murid unik mengira setiap murid sekali sahaja, walaupun menyertai beberapa peringkat."));
     });
   }
   function binaAlat(s) {
@@ -1363,10 +1519,9 @@ function skrinStatistik() {
 function ringkasanAdmin() {
   const bekas = h("div", {});
   muatKe(bekas, () => api("statistik", { tahun: state.me.tahun_semasa }), (s) => h("div", {},
-    h("div", { class: "grid-nombor" }, kadNombor(s.jumlah_murid, "Murid aktif"), kadNombor(s.jumlah.murid, "Murid terlibat"),
-      kadNombor(s.jumlah_aktiviti, "Aktiviti"), kadNombor(s.jumlah.penyertaan, "Penyertaan")),
-    h("div", { class: "kad seksyen" }, h("h3", {}, "Murid terlibat ikut peringkat, " + state.me.tahun_semasa),
-      barPeringkat(s.peringkat.map((p) => ({ label: p.peringkat, nilai: p.murid }))))));
+    h("h2", { class: "seksyen" }, "Prestasi kokurikulum " + state.me.tahun_semasa),
+    kadRingkasan(s), gridCarta(s, false),
+    h("p", { class: "seksyen" }, h("a", { class: "btn", href: "#/statistik" }, "Lihat semua carta dan jadual"))));
   return bekas;
 }
 function aktivitiTerkini() {
