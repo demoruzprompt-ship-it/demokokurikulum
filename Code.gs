@@ -58,17 +58,18 @@ const LEBAR_LAJUR = {
 // BSD seksyen 6.3
 const SEED_SENARAI = [
   ['kategori', 'Sukan & Permainan', 1], ['kategori', 'Unit Beruniform', 2], ['kategori', 'Kelab & Persatuan', 3],
-  ['peringkat', 'Sekolah', 1], ['peringkat', 'Daerah', 2], ['peringkat', 'Negeri', 3],
-  ['peringkat', 'Kebangsaan', 4], ['peringkat', 'Antarabangsa', 5],
+  ['peringkat', 'Sekolah', 1], ['peringkat', 'Zon', 2], ['peringkat', 'Daerah', 3], ['peringkat', 'Negeri', 4],
+  ['peringkat', 'Kebangsaan', 5], ['peringkat', 'Antarabangsa', 6],
   ['pencapaian', 'Johan', 1], ['pencapaian', 'Naib Johan', 2], ['pencapaian', 'Tempat Ketiga', 3],
-  ['pencapaian', 'Pingat Emas', 4], ['pencapaian', 'Pingat Perak', 5], ['pencapaian', 'Pingat Gangsa', 6],
-  ['pencapaian', 'Saguhati', 7], ['pencapaian', 'Penyertaan sahaja', 8],
+  ['pencapaian', 'Tempat Keempat', 4], ['pencapaian', 'Tempat Kelima', 5],
+  ['pencapaian', 'Pingat Emas', 6], ['pencapaian', 'Pingat Perak', 7], ['pencapaian', 'Pingat Gangsa', 8],
+  ['pencapaian', 'Saguhati', 9], ['pencapaian', 'Penyertaan sahaja', 10],
   ['jenis_sijil', 'Penyertaan', 1], ['jenis_sijil', 'Pencapaian', 2]
 ];
 
 // BSD seksyen 3 (tetapan) dan 6.3. Kunci ID folder dan fail demo diisi oleh setup.
 const SEED_TETAPAN = [
-  ['NAMA_SEKOLAH', '[Nama Sekolah]', 'Dipaparkan di bar atas'],
+  ['NAMA_SEKOLAH', 'SK ISKANDAR PERDANA', 'Dipaparkan di bar atas'],
   ['TAHUN_SEMASA', '', 'Tahun lalai untuk tapisan dan statistik'],
   ['SESI_JAM', '8', 'Tempoh sesi login (jam)'],
   ['MAKS_SAIZ_MB', '5', 'Saiz maksimum satu fail muat naik (MB)'],
@@ -524,26 +525,26 @@ const DEMO_PENGGUNA = [
 const DEMO_MURID = [
   ['D001', 'Ahmad Danial bin Razak', 'L', '1 Amanah'], ['D002', 'Nur Aisyah binti Kamal', 'P', '1 Amanah'],
   ['D003', 'Muhammad Hafiz bin Ismail', 'L', '1 Amanah'], ['D004', 'Siti Balqis binti Azman', 'P', '1 Amanah'],
-  ['D005', 'Adam Haikal bin Zulkifli', 'L', '1 Amanah'], ['D006', 'Nurul Izzah binti Hamid', 'P', '1 Amanah'],
+  ['D005', 'Adam Haikal bin Zulkifli', 'L', '1 Amanah'], ['D006', 'Nurul Izzah binti Hamid', 'P', '2 Bestari'],
   ['D007', 'Imran Hakim bin Yusof', 'L', '2 Bestari'], ['D008', 'Farah Nabilah binti Roslan', 'P', '2 Bestari'],
   ['D009', 'Aiman Syafiq bin Hashim', 'L', '2 Bestari'], ['D010', 'Alya Sofea binti Rahman', 'P', '2 Bestari'],
-  ['D011', 'Darwisy Iskandar bin Osman', 'L', '2 Bestari'], ['D012', 'Husna Maisarah binti Daud', 'P', '2 Bestari'],
+  ['D011', 'Darwisy Iskandar bin Osman', 'L', '3 Cemerlang'], ['D012', 'Husna Maisarah binti Daud', 'P', '3 Cemerlang'],
   ['D013', 'Irfan Zikri bin Latif', 'L', '3 Cemerlang'], ['D014', 'Qistina Dania binti Fauzi', 'P', '3 Cemerlang'],
-  ['D015', 'Haziq Mirza bin Samad', 'L', '3 Cemerlang'], ['D016', 'Nur Syafiqah binti Jamal', 'P', '3 Cemerlang'],
-  ['D017', 'Zafran Aqil bin Nasir', 'L', '3 Cemerlang'], ['D018', 'Maisarah Huda binti Aziz', 'P', '3 Cemerlang'],
+  ['D015', 'Haziq Mirza bin Samad', 'L', '3 Cemerlang'], ['D016', 'Nur Syafiqah binti Jamal', 'P', '4 Dinamik'],
+  ['D017', 'Zafran Aqil bin Nasir', 'L', '4 Dinamik'], ['D018', 'Maisarah Huda binti Aziz', 'P', '4 Dinamik'],
   ['D019', 'Luqman Hakeem bin Salleh', 'L', '4 Dinamik'], ['D020', 'Aina Humaira binti Khalid', 'P', '4 Dinamik'],
-  ['D021', 'Syahmi Naufal bin Rashid', 'L', '4 Dinamik'], ['D022', 'Nabihah Zahra binti Mansor', 'P', '4 Dinamik'],
-  ['D023', 'Arif Danish bin Wahab', 'L', '4 Dinamik'], ['D024', 'Sarah Amani binti Taib', 'P', '4 Dinamik'],
-  ['D025', 'Rayyan Hadi bin Kassim', 'L', '5 Elit'], ['D026', 'Atiqah Nasuha binti Ghani', 'P', '5 Elit'],
-  ['D027', 'Firdaus Hakimi bin Mahmud', 'L', '5 Elit'], ['D028', 'Dayana Insyirah binti Omar', 'P', '5 Elit'],
-  ['D029', 'Harith Aizat bin Ramli', 'L', '5 Elit'], ['D030', 'Insyirah Zulaikha binti Jaafar', 'P', '5 Elit']
+  ['D021', 'Syahmi Naufal bin Rashid', 'L', '5 Elit'], ['D022', 'Nabihah Zahra binti Mansor', 'P', '5 Elit'],
+  ['D023', 'Arif Danish bin Wahab', 'L', '5 Elit'], ['D024', 'Sarah Amani binti Taib', 'P', '5 Elit'],
+  ['D025', 'Rayyan Hadi bin Kassim', 'L', '5 Elit'], ['D026', 'Atiqah Nasuha binti Ghani', 'P', '6 Fikrah'],
+  ['D027', 'Firdaus Hakimi bin Mahmud', 'L', '6 Fikrah'], ['D028', 'Dayana Insyirah binti Omar', 'P', '6 Fikrah'],
+  ['D029', 'Harith Aizat bin Ramli', 'L', '6 Fikrah'], ['D030', 'Insyirah Zulaikha binti Jaafar', 'P', '6 Fikrah']
 ];
 const DEMO_AKTIVITI = [
   ['A01', 'Kejohanan Olahraga Tahunan Sekolah', 'Sukan & Permainan', 'Sekolah', '2026-03-10', '2026-03-10'],
   ['A02', 'Pertandingan Pidato Kelab Bahasa', 'Kelab & Persatuan', 'Sekolah', '2026-04-22', '2026-04-22'],
   ['A03', 'Perkhemahan Kadet Remaja Daerah', 'Unit Beruniform', 'Daerah', '2026-05-14', '2026-05-16'],
   ['A04', 'Kejohanan Bola Sepak Peringkat Daerah', 'Sukan & Permainan', 'Daerah', '2026-06-02', '2026-06-02'],
-  ['A05', 'Pertandingan Debat Bahasa Melayu Daerah', 'Kelab & Persatuan', 'Daerah', '2026-06-18', '2026-06-18'],
+  ['A05', 'Pertandingan Debat Bahasa Melayu Zon', 'Kelab & Persatuan', 'Zon', '2026-06-18', '2026-06-18'],
   ['A06', 'Kejohanan Badminton Peringkat Negeri', 'Sukan & Permainan', 'Negeri', '2026-07-20', '2026-07-20'],
   ['A07', 'Pertandingan Robotik Peringkat Negeri', 'Kelab & Persatuan', 'Negeri', '2026-08-08', '2026-08-08'],
   ['A08', 'Karnival Pengakap Peringkat Negeri', 'Unit Beruniform', 'Negeri', '2026-08-21', '2026-08-24'],
@@ -553,7 +554,7 @@ const DEMO_AKTIVITI = [
   ['A12', 'Pertandingan Robotik Antarabangsa (Dalam Talian)', 'Kelab & Persatuan', 'Antarabangsa', '2026-11-28', '2026-11-28']
 ];
 const DEMO_LOKASI = {
-  Sekolah: ['Padang Sekolah', 'Unit Kokurikulum Sekolah'], Daerah: ['Stadium Daerah', 'PPD'],
+  Sekolah: ['Padang Sekolah', 'Unit Kokurikulum Sekolah'], Zon: ['Dewan Sekolah Zon', 'Jawatankuasa Zon'], Daerah: ['Stadium Daerah', 'PPD'],
   Negeri: ['Kompleks Sukan Negeri', 'JPN'], Kebangsaan: ['Venue Kebangsaan', 'Kementerian'],
   Antarabangsa: ['Dalam Talian', 'Penganjur Antarabangsa (Demo)']
 };

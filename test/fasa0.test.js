@@ -23,7 +23,7 @@ const SCHEMA = {
   tetapan: ['kunci','nilai','penerangan'],
   log_audit: ['log_id','masa','pengguna_id','tindakan','objek','objek_id','ringkasan']
 };
-const PERINGKAT = ['Sekolah', 'Daerah', 'Negeri', 'Kebangsaan', 'Antarabangsa'];
+const PERINGKAT = ['Sekolah', 'Zon', 'Daerah', 'Negeri', 'Kebangsaan', 'Antarabangsa'];
 
 function header(m, tab) {
   const sh = m.sheet(tab);
@@ -86,7 +86,7 @@ ujian('dropdown dipasang (peranan, jantina, status, kategori, peringkat, pencapa
   deq(v('murid', 'status').senarai, ['Aktif', 'Tamat', 'Berpindah']);
   deq(v('aktiviti', 'kategori').senarai, ['Sukan & Permainan', 'Unit Beruniform', 'Kelab & Persatuan']);
   deq(v('aktiviti', 'peringkat').senarai, PERINGKAT);
-  eq(v('penyertaan', 'pencapaian').senarai.length, 8);
+  deq(v('penyertaan', 'pencapaian').senarai, ['Johan', 'Naib Johan', 'Tempat Ketiga', 'Tempat Keempat', 'Tempat Kelima', 'Pingat Emas', 'Pingat Perak', 'Pingat Gangsa', 'Saguhati', 'Penyertaan sahaja']);
   deq(v('sijil', 'jenis_sijil').senarai, ['Penyertaan', 'Pencapaian']);
   deq(v('penyertaan', 'dipadam').senarai, ['TRUE', 'FALSE']);
   deq(v('pengguna', 'wajib_tukar_kata_laluan').senarai, ['TRUE', 'FALSE']);
@@ -109,11 +109,11 @@ ujian('folder Drive: Kokurikulum_Files/{Sijil,Surat_BSKK,Backup,Demo}; ID disimp
   eq(m.drive.folders[m.tetapan('FOLDER_SURAT_ID')]._nama, 'Surat_BSKK');
   eq(m.drive.folders[m.tetapan('FOLDER_BACKUP_ID')]._nama, 'Backup');
 });
-ujian('senarai di-seed (18 baris) dan tetapan lengkap 13 kunci dengan nilai awal betul', () => {
-  const s = m.jadual('senarai'); eq(s.length, 18);
+ujian('senarai di-seed (21 baris) dan tetapan lengkap 13 kunci dengan nilai awal betul', () => {
+  const s = m.jadual('senarai'); eq(s.length, 21);
   deq(s.filter(x => x.jenis === 'peringkat').sort((a, b) => a.urutan - b.urutan).map(x => x.nilai), PERINGKAT);
   const t = m.jadual('tetapan'); eq(t.length, 13);
-  eq(m.tetapan('NAMA_SEKOLAH'), '[Nama Sekolah]'); eq(m.tetapan('SESI_JAM'), '8'); eq(m.tetapan('MAKS_SAIZ_MB'), '5');
+  eq(m.tetapan('NAMA_SEKOLAH'), 'SK ISKANDAR PERDANA'); eq(m.tetapan('SESI_JAM'), '8'); eq(m.tetapan('MAKS_SAIZ_MB'), '5');
   eq(m.tetapan('VERSI_SKEMA'), '1'); eq(m.tetapan('DEMO_DIMUAT'), 'YA'); eq(m.tetapan('DEMO_AKTIF'), 'YA');
   eq(m.tetapan('TAHUN_SEMASA'), String(new Date(Date.now() + 8 * 3600e3).getUTCFullYear()));
 });
@@ -164,7 +164,7 @@ ujian('murid D001-D030, tingkatan ikut kelas, no_kp kosong, status Aktif', () =>
 ujian('12 aktiviti: peringkat, tarikh, tahun 2026; ganjil guru.demo1, genap guru.demo2', () => {
   const ak = m.jadual('aktiviti');
   const gu = {}; m.jadual('pengguna').forEach(p => { gu[p.pengguna_id] = p.username; });
-  deq(ak.map(a => a.peringkat), ['Sekolah','Sekolah','Daerah','Daerah','Daerah','Negeri','Negeri','Negeri','Kebangsaan','Kebangsaan','Kebangsaan','Antarabangsa']);
+  deq(ak.map(a => a.peringkat), ['Sekolah','Sekolah','Daerah','Daerah','Zon','Negeri','Negeri','Negeri','Kebangsaan','Kebangsaan','Kebangsaan','Antarabangsa']);
   ak.forEach((a, i) => { eq(a.tahun, 2026); eq(gu[a.created_by], i % 2 === 0 ? 'guru.demo1' : 'guru.demo2'); eq(a.dipadam, false); });
   const f = (d) => m.run('formatTarikh_(new Date(' + d.getTime() + '), "dd/MM/yyyy")');
   eq(f(ak[0].tarikh_mula), '10/03/2026');
@@ -212,12 +212,16 @@ ujian('dua PDF demo dalam folder Demo; baris sijil/surat merujuk fail itu; ID da
   eq(docs.length, 2); assert(docs.every(d => d._trashed));
 });
 
+ujian('sekolah rendah: Tahun 1-6, lima murid demo setiap tahun', () => {
+  deq([1, 2, 3, 4, 5, 6].map(t => m.jadual('murid').filter(x => x.tingkatan === t).length), [5, 5, 5, 5, 5, 5]);
+});
+
 console.log('\n== Keputusan jangkaan BSD 6.5 (dikira bebas daripada data Sheet) ==');
-ujian('statistik 2026: murid unik 12/15/10/7/3, penyertaan 12/15/10/7/3, pencapaian 5/9/5/4/3', () => {
+ujian('statistik 2026: (Sekolah/Zon/Daerah/...) murid unik 12/3/12/10/7/3, penyertaan sama, pencapaian 5/3/6/5/4/3', () => {
   const s = statistik(m, 2026);
-  deq(PERINGKAT.map(p => s.hasil[p].murid.size), [12, 15, 10, 7, 3]);
-  deq(PERINGKAT.map(p => s.hasil[p].penyertaan), [12, 15, 10, 7, 3]);
-  deq(PERINGKAT.map(p => s.hasil[p].pencapaian), [5, 9, 5, 4, 3]);
+  deq(PERINGKAT.map(p => s.hasil[p].murid.size), [12, 3, 12, 10, 7, 3]);
+  deq(PERINGKAT.map(p => s.hasil[p].penyertaan), [12, 3, 12, 10, 7, 3]);
+  deq(PERINGKAT.map(p => s.hasil[p].pencapaian), [5, 3, 6, 5, 4, 3]);
 });
 ujian('jumlah: 47 penyertaan, 26 pencapaian, 20 murid unik daripada 30', () => {
   const s = statistik(m, 2026);
@@ -261,7 +265,7 @@ ujian('folder dan fail Drive tidak digandakan; ID demo kekal', () => {
   deq([m.tetapan('DEMO_SIJIL_FILE_ID'), m.tetapan('DEMO_SURAT_FILE_ID')], idDemo1);
 });
 ujian('trigger tidak digandakan; senarai/tetapan tidak digandakan; perlindungan tidak digandakan', () => {
-  eq(m.pemicu.length, 1); eq(m.jadual('senarai').length, 18); eq(m.jadual('tetapan').length, 13);
+  eq(m.pemicu.length, 1); eq(m.jadual('senarai').length, 21); eq(m.jadual('tetapan').length, 13);
   eq(m.sheet('pengguna').getProtections('SHEET').length, 1);
 });
 ujian('mesej ringkasan kali kedua menyatakan admin dikekalkan', () => assert(r2.mesej.includes('Akaun admin sedia ada dikekalkan')));

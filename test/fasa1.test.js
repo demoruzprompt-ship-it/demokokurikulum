@@ -33,7 +33,7 @@ ujian('login admin berjaya: token 32 aksara hex, peranan Admin, wajib tukar kata
   adminSesi = sihat(m.login('admin', m.kataAdmin));
   assert(/^[0-9a-f]{32}$/.test(adminSesi.token));
   eq(adminSesi.peranan, 'Admin'); eq(adminSesi.username, 'admin'); eq(adminSesi.wajib_tukar_kata_laluan, true);
-  eq(adminSesi.demo_aktif, true); eq(adminSesi.nama_sekolah, '[Nama Sekolah]');
+  eq(adminSesi.demo_aktif, true); eq(adminSesi.nama_sekolah, 'SK ISKANDAR PERDANA');
   assert(adminSesi.sesi_tamat > Date.now() + 7.9 * JAM && adminSesi.sesi_tamat < Date.now() + 8.1 * JAM, 'tamat ~8 jam');
 });
 ujian('login guru.demo1 (Demo@1234) berjaya: peranan Guru, tidak wajib tukar, tiada medan demo_aktif', () => {
