@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1D4E89">
+<meta name="referrer" content="no-referrer">
+<title>Dashboard Kokurikulum</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231D4E89'/%3E%3Crect x='6' y='6' width='4' height='20' fill='%23F2A900'/%3E%3Crect x='14' y='12' width='12' height='3' fill='white'/%3E%3Crect x='14' y='18' width='12' height='3' fill='white'/%3E%3C/svg%3E">
+<style>
+:root {
+  --primary: #1D4E89; --primary-dark: #163b69; --gold: #F2A900; --bg: #F5F7FA; --surface: #FFFFFF;
+  --text: #1F2937; --muted: #5B6573; --border: #D9DEE5; --ok: #2E7D32; --warn: #8A5A00; --warn-bg: #FFF4D6;
+  --danger: #C62828; --danger-bg: #FDECEA; --info-bg: #E8F0FA;
+  --b-sekolah: #475569; --b-daerah: #0F766E; --b-negeri: #6D28D9; --b-kebangsaan: #B45309; --b-antarabangsa: #9F1239;
+  --radius: 8px; --shadow: 0 1px 3px rgba(0,0,0,.08);
+  --topbar-h: 56px; --sidebar-w: 240px;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+[hidden] { display: none !important; }
+body { margin: 0; font-family: var(--font); font-size: 15px; line-height: 1.5; color: var(--text); background: var(--bg); }
+h1 { font-size: 24px; font-weight: 700; margin: 0 0 8px; }
+h2 { font-size: 20px; font-weight: 600; margin: 0 0 8px; }
+h3 { font-size: 16px; font-weight: 600; margin: 0 0 8px; }
+p { margin: 0 0 8px; }
+a { color: var(--primary); }
+:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+h1:focus { outline: none; }
+.muted { color: var(--muted); }
+.caption { font-size: 13px; color: var(--muted); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+svg.ikon { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+/* Butang */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 8px 16px; border-radius: var(--radius);
+  border: 1px solid var(--primary); background: var(--primary); color: #fff; font: inherit; font-weight: 600; cursor: pointer; text-decoration: none; }
+.btn:hover { background: var(--primary-dark); }
+.btn.sekunder { background: #fff; color: var(--primary); }
+.btn.sekunder:hover { background: var(--info-bg); }
+.btn:disabled, .btn[aria-disabled="true"] { background: #E5E8EC; border-color: #E5E8EC; color: #8A93A0; cursor: not-allowed; }
+.btn.penuh { width: 100%; }
+.btn.teks { border-color: transparent; background: transparent; color: var(--primary); min-height: 36px; padding: 4px 8px; }
+.btn.teks:hover { background: var(--info-bg); }
+
+/* Borang */
+.medan { margin-bottom: 16px; }
+.medan label { display: block; font-weight: 600; margin-bottom: 4px; }
+.medan .wajib { color: var(--danger); }
+.input-baris { display: flex; gap: 8px; }
+.input { width: 100%; min-height: 40px; padding: 8px 12px; border: 1px solid #9AA4B2; border-radius: var(--radius); font: inherit; background: #fff; color: var(--text); }
+.input:focus { border-color: var(--primary); }
+.input[aria-invalid="true"] { border-color: var(--danger); }
+.ralat-medan { color: var(--danger); font-size: 13px; margin-top: 4px; min-height: 0; }
+.petunjuk { font-size: 13px; color: var(--muted); margin-top: 4px; }
+
+/* Kotak mesej */
+.kotak { display: flex; gap: 8px; align-items: flex-start; padding: 12px 16px; border-radius: var(--radius); margin-bottom: 16px; border: 1px solid transparent; }
+.kotak.ralat { background: var(--danger-bg); color: var(--danger); border-color: #F3C0BB; }
+.kotak.info { background: var(--info-bg); color: var(--primary); border-color: #C5D8EF; }
+.kotak.amaran { background: var(--warn-bg); color: var(--warn); border-color: #F0D58A; }
+
+/* Kad */
+.kad { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: 24px; }
+.grid-kad { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; margin-top: 16px; }
+.pintas { display: flex; flex-direction: column; gap: 8px; text-decoration: none; color: inherit; min-height: 44px; }
+.pintas:hover { border-color: var(--primary); }
+.pintas .tajuk { display: flex; align-items: center; gap: 8px; font-weight: 600; color: var(--primary); }
+.lencana { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; background: #E5E8EC; color: #374151; white-space: nowrap; }
+.lencana.admin { background: var(--info-bg); color: var(--primary); }
+.lencana.fasa { background: #EEF0F3; color: var(--muted); font-weight: 500; }
+
+/* Log masuk */
+.login-wrap { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px 16px; }
+.login-kad { width: 100%; max-width: 400px; }
+.login-kad h1 { text-align: center; color: var(--primary); }
+.login-kad .sub { text-align: center; margin-bottom: 24px; }
+.logo-mini { width: 48px; height: 48px; margin: 0 auto 16px; display: block; }
+
+/* Shell */
+.topbar { position: fixed; inset: 0 0 auto 0; height: var(--topbar-h); background: var(--surface); border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 8px; padding: 0 16px; z-index: 30; }
+.topbar .sekolah { font-weight: 700; color: var(--primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+.topbar .pengguna { display: none; align-items: center; gap: 8px; }
+.hamburger { display: inline-flex; width: 44px; height: 44px; align-items: center; justify-content: center; border: 0; background: transparent; color: var(--primary); cursor: pointer; border-radius: var(--radius); margin-left: -8px; }
+.hamburger:hover { background: var(--info-bg); }
+.sidebar { position: fixed; top: var(--topbar-h); bottom: 0; left: 0; width: var(--sidebar-w); background: var(--surface); border-right: 1px solid var(--border); padding: 16px 0; display: flex; flex-direction: column; overflow-y: auto; z-index: 25; transform: translateX(-100%); transition: transform .2s; }
+.drawer-open .sidebar { transform: none; box-shadow: 4px 0 16px rgba(0,0,0,.15); }
+.tirai { display: none; position: fixed; inset: var(--topbar-h) 0 0 0; background: rgba(0,0,0,.35); z-index: 20; }
+.drawer-open .tirai { display: block; }
+.nav a, .nav button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 8px 16px; color: var(--text); text-decoration: none; background: transparent; border: 0; border-left: 4px solid transparent; font: inherit; cursor: pointer; text-align: left; }
+.nav a:hover, .nav button:hover { background: var(--bg); }
+.nav a[aria-current="page"] { border-left-color: var(--gold); font-weight: 700; color: var(--primary); background: var(--bg); }
+.nav .pemisah { height: 1px; background: var(--border); margin: 8px 16px; }
+.sidebar .bawah { margin-top: auto; }
+.sidebar .pengguna-mobil { padding: 8px 16px; border-top: 1px solid var(--border); margin-top: 8px; }
+.kandungan { padding: calc(var(--topbar-h) + 24px) 16px 32px; }
+.kandungan-dalam { max-width: 1200px; margin: 0 auto; }
+.tajuk-halaman { margin-bottom: 24px; }
+.memuat { display: flex; align-items: center; justify-content: center; min-height: 40vh; color: var(--muted); }
+
+/* Toast */
+#toasts { position: fixed; top: 64px; right: 16px; left: 16px; z-index: 100; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; pointer-events: none; }
+.toast { pointer-events: auto; max-width: 420px; padding: 12px 16px; border-radius: var(--radius); color: #fff; box-shadow: 0 4px 12px rgba(0,0,0,.2); background: var(--ok); }
+.toast.ralat { background: var(--danger); }
+
+@media (min-width: 768px) { .kandungan { padding-left: 24px; padding-right: 24px; } }
+@media (min-width: 1024px) {
+  .hamburger, .tirai, .sidebar .pengguna-mobil { display: none !important; }
+  .sidebar { transform: none; }
+  .kandungan { margin-left: var(--sidebar-w); }
+  .topbar .pengguna { display: flex; }
+}
+@media (max-width: 767px) {
+  .btn, .input { min-height: 44px; }
+  .kad { padding: 16px; }
+}
+@media (prefers-reduced-motion: reduce) { .sidebar { transition: none; } }
+</style>
+</head>
+<body>
+<noscript><p style="padding:24px">Dashboard Kokurikulum memerlukan JavaScript. Sila aktifkan JavaScript pada pelayar anda.</p></noscript>
+<div id="app"></div>
+<div id="toasts" aria-live="polite"></div>
+
+<script>
+"use strict";
+/* ===== KONFIGURASI =====
+   Tampal Web app URL Apps Script (bermula https://script.google.com/macros/s/...) di antara tanda petik.
+   URL ini tidak memberi akses tanpa token sesi. Jangan letak kata laluan atau kunci lain dalam fail ini. */
+const API_URL = "";
+
+/* ===== Util DOM (data pengguna sentiasa melalui textContent, tidak pernah innerHTML) ===== */
+function h(tag, atribut, ...anak) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(atribut || {})) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k === "class") e.className = v;
+    else if (k.startsWith("on") && typeof v === "function") e.addEventListener(k.slice(2), v);
+    else e.setAttribute(k, v === true ? "" : String(v));
+  }
+  for (const c of anak.flat(Infinity)) {
+    if (c === null || c === undefined || c === false) continue;
+    e.append(c.nodeType ? c : document.createTextNode(String(c)));
+  }
+  return e;
+}
+
+const IKON = {
+  rumah: "M3 11l9-8 9 8M5 10v10h14V10M10 20v-6h4v6",
+  kalendar: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4",
+  murid: "M16 20v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M10 10a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM20 20v-2a4 4 0 0 0-3-3.9M16 3.2a3.5 3.5 0 0 1 0 6.6",
+  carta: "M4 20V4M4 20h16M8 16v-5M12 16V8M16 16v-8",
+  muatnaik: "M12 16V4M7 9l5-5 5 5M4 20h16",
+  guru: "M15 20v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M8.5 10a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM19 8v6M16 11h6",
+  tetapan: "M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0M14 4v4M10 10v4M16 16v4",
+  kunci: "M21 2l-2 2m-7.6 7.6a5.5 5.5 0 1 1-7.8 7.8 5.5 5.5 0 0 1 7.8-7.8zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4",
+  keluar: "M9 4H5v16h4M16 8l4 4-4 4M20 12H9",
+  menu: "M4 6h16M4 12h16M4 18h16",
+  amaran: "M12 3l10 18H2zM12 10v5M12 18h.01",
+  tambah: "M12 5v14M5 12h14"
+};
+function ikon(nama) {
+  const NS = "http://www.w3.org/2000/svg";
+  const s = document.createElementNS(NS, "svg");
+  s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("class", "ikon"); s.setAttribute("aria-hidden", "true");
+  const p = document.createElementNS(NS, "path"); p.setAttribute("d", IKON[nama] || ""); s.append(p);
+  return s;
+}
+
+function logo() {
+  const NS = "http://www.w3.org/2000/svg", s = document.createElementNS(NS, "svg");
+  s.setAttribute("viewBox", "0 0 32 32"); s.setAttribute("class", "logo-mini"); s.setAttribute("aria-hidden", "true");
+  [{ width: 32, height: 32, rx: 7, fill: "#1D4E89" }, { x: 6, y: 6, width: 4, height: 20, fill: "#F2A900" },
+   { x: 14, y: 12, width: 12, height: 3, fill: "#fff" }, { x: 14, y: 18, width: 12, height: 3, fill: "#fff" }]
+    .forEach((a) => { const r = document.createElementNS(NS, "rect"); Object.entries(a).forEach(([k, v]) => r.setAttribute(k, v)); s.append(r); });
+  return s;
+}
+
+function toast(mesej, jenis) {
+  const t = h("div", { class: "toast" + (jenis === "ralat" ? " ralat" : ""), role: jenis === "ralat" ? "alert" : "status" }, mesej);
+  document.getElementById("toasts").append(t);
+  setTimeout(() => t.remove(), 4000);
+}
+
+/* ===== Sesi (token dalam sessionStorage: hilang bila tab ditutup) ===== */
+const state = { token: null, me: null, notis: "", pemasaSesi: null };
+const simpan = {
+  baca(k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } },
+  tulis(k, v) { try { sessionStorage.setItem(k, v); } catch (e) { /* storan disekat: sesi hilang bila muat semula */ } },
+  buang(k) { try { sessionStorage.removeItem(k); } catch (e) { /* abaikan */ } }
+};
+state.token = simpan.baca("kok_token");
+
+/* ===== API: POST text/plain (elak CORS preflight) ===== */
+async function api(action, data) {
+  if (!API_URL) throw { kod: "TIADA_API", mesej: "API_URL belum ditetapkan dalam index.html." };
+  const kawal = new AbortController();
+  const had = setTimeout(() => kawal.abort(), 30000);
+  let jawapan;
+  try {
+    const resp = await fetch(API_URL, {
+      method: "POST", redirect: "follow", signal: kawal.signal,
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({ action: action, token: state.token || undefined, data: data || {} })
+    });
+    jawapan = await resp.json();
+  } catch (e) {
+    throw { kod: "RANGKAIAN", mesej: "Tidak dapat hubungi server, cuba lagi." };
+  } finally {
+    clearTimeout(had);
+  }
+  if (!jawapan || typeof jawapan.ok !== "boolean") throw { kod: "RANGKAIAN", mesej: "Jawapan server tidak sah, cuba lagi." };
+  if (jawapan.ok) return jawapan.data;
+  if (jawapan.kod === "TIADA_SESI" && state.token) tamatSesi("Sesi tamat, sila login semula.");
+  if (jawapan.kod === "WAJIB_TUKAR_KATA_LALUAN" && state.me) {
+    state.me.wajib_tukar_kata_laluan = true;
+    if (location.hash !== "#/tukar-kata-laluan") location.hash = "#/tukar-kata-laluan";
+  }
+  throw jawapan;
+}
+
+function tetapkanSesi(me) {
+  const { token, ...profil } = me;
+  if (token) { state.token = token; simpan.tulis("kok_token", token); }
+  state.me = profil;
+  state.notis = "";
+  mulaPemasaSesi();
+}
+
+function tamatSesi(notis) {
+  state.token = null; state.me = null; state.notis = notis || "";
+  simpan.buang("kok_token");
+  if (state.pemasaSesi) { clearInterval(state.pemasaSesi); state.pemasaSesi = null; }
+  if (location.hash !== "#/login") location.hash = "#/login"; else render();
+}
+
+// Semakan sampingan di klien sahaja; server tetap menentukan sama ada sesi sah.
+function mulaPemasaSesi() {
+  if (state.pemasaSesi) clearInterval(state.pemasaSesi);
+  state.pemasaSesi = setInterval(() => {
+    if (state.me && state.me.sesi_tamat && Date.now() >= state.me.sesi_tamat) tamatSesi("Sesi tamat, sila login semula.");
+  }, 15000);
+}
+
+async function logKeluar() {
+  try { await api("logout"); } catch (e) { /* sesi mungkin sudah tamat */ }
+  tamatSesi("");
+  state.notis = "";
+  render();
+}
+
+/* ===== Laluan (router hash) ===== */
+const MENU = [
+  { id: "dashboard", hash: "#/dashboard", label: "Dashboard", ikon: "rumah", skrin: "S-02", fasa: 1 },
+  { id: "aktiviti", hash: "#/aktiviti", label: "Aktiviti", ikon: "kalendar", skrin: "S-03", fasa: 3 },
+  { id: "murid", hash: "#/murid", label: "Murid", ikon: "murid", skrin: "S-08", fasa: 2 },
+  { id: "statistik", hash: "#/statistik", label: "Statistik", ikon: "carta", skrin: "S-10", fasa: 5, admin: true },
+  { id: "urus-murid", hash: "#/urus-murid", label: "Urus Murid", ikon: "muatnaik", skrin: "S-11", fasa: 2, admin: true },
+  { id: "urus-guru", hash: "#/urus-guru", label: "Urus Guru", ikon: "guru", skrin: "S-12", fasa: 2, admin: true },
+  { id: "tetapan", hash: "#/tetapan", label: "Tetapan & Demo", ikon: "tetapan", skrin: "S-13", fasa: 2, admin: true }
+];
+const LALUAN_LAIN = { "tukar-kata-laluan": { label: "Tukar Kata Laluan", skrin: "S-14" }, login: { label: "Log Masuk", skrin: "S-01" } };
+
+function laluanSemasa() {
+  const id = (location.hash || "").replace(/^#\/?/, "").split(/[?/]/)[0];
+  return id || "";
+}
+
+/* ===== Render ===== */
+function render() {
+  const app = document.getElementById("app");
+  document.body.classList.remove("drawer-open");
+  const id = laluanSemasa();
+
+  if (!state.me) {                       // belum login (atau sedang semak sesi)
+    if (state.token) { app.replaceChildren(h("div", { class: "memuat" }, "Memuatkan...")); return; }
+    if (id !== "login") { location.hash = "#/login"; return; }
+    document.title = "Log Masuk | Dashboard Kokurikulum";
+    app.replaceChildren(skrinLogin());
+    focusTajuk();
+    return;
+  }
+  if (id === "login") { location.hash = state.me.wajib_tukar_kata_laluan ? "#/tukar-kata-laluan" : "#/dashboard"; return; }
+  if (state.me.wajib_tukar_kata_laluan && id !== "tukar-kata-laluan") { location.hash = "#/tukar-kata-laluan"; return; }
+
+  const menu = MENU.find((m) => m.id === id);
+  let isi, tajuk;
+  if (id === "tukar-kata-laluan") { isi = skrinTukarKataLaluan(); tajuk = LALUAN_LAIN[id].label; }
+  else if (!menu) { location.hash = "#/dashboard"; return; }
+  else if (menu.admin && state.me.peranan !== "Admin") { isi = skrinTiadaKebenaran(); tajuk = "Tiada Kebenaran"; }
+  else if (menu.id === "dashboard") { isi = skrinDashboard(); tajuk = menu.label; }
+  else { isi = skrinBelumSedia(menu); tajuk = menu.label; }
+
+  document.title = tajuk + " | " + (state.me.nama_sekolah || "Dashboard Kokurikulum");
+  app.replaceChildren(shell(isi, id));
+  focusTajuk();
+}
+
+function tutupLaci() {
+  document.body.classList.remove("drawer-open");
+  const hb = document.querySelector(".hamburger"); if (hb) hb.setAttribute("aria-expanded", "false");
+}
+
+function focusTajuk() {
+  const t = document.querySelector("h1");
+  if (t) { t.setAttribute("tabindex", "-1"); t.focus({ preventScroll: true }); }
+}
+
+function shell(isi, idAktif) {
+  const me = state.me;
+  const terhad = me.wajib_tukar_kata_laluan;   // dipaksa tukar kata laluan: menu disembunyikan
+  const senarai = MENU.filter((m) => !m.admin || me.peranan === "Admin");
+  const nav = h("nav", { class: "nav", "aria-label": "Menu utama" },
+    terhad ? null : senarai.map((m) => h("a", { href: m.hash, onclick: tutupLaci, "aria-current": m.id === idAktif ? "page" : null }, ikon(m.ikon), m.label)),
+    terhad ? null : h("div", { class: "pemisah" }),
+    terhad ? null : h("a", { href: "#/tukar-kata-laluan", onclick: tutupLaci, "aria-current": idAktif === "tukar-kata-laluan" ? "page" : null }, ikon("kunci"), "Tukar Kata Laluan"),
+    h("button", { type: "button", onclick: logKeluar }, ikon("keluar"), "Log Keluar"));
+
+  const hamburger = h("button", { class: "hamburger", type: "button", "aria-label": "Buka menu", "aria-expanded": "false", "aria-controls": "sidebar",
+    onclick: (e) => {
+      const buka = document.body.classList.toggle("drawer-open");
+      e.currentTarget.setAttribute("aria-expanded", String(buka));
+    } }, ikon("menu"));
+
+  return h("div", {},
+    h("header", { class: "topbar" }, terhad ? null : hamburger,
+      h("div", { class: "sekolah" }, me.nama_sekolah || "Dashboard Kokurikulum"),
+      h("div", { class: "pengguna" }, h("span", {}, me.nama), h("span", { class: "lencana " + (me.peranan === "Admin" ? "admin" : "") }, me.peranan))),
+    h("aside", { class: "sidebar", id: "sidebar" }, nav,
+      h("div", { class: "pengguna-mobil caption" }, me.nama + " (" + me.peranan + ")")),
+    h("div", { class: "tirai", onclick: tutupLaci }),
+    h("main", { class: "kandungan" }, h("div", { class: "kandungan-dalam" }, isi)));
+}
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && document.body.classList.contains("drawer-open")) {
+    tutupLaci();
+    const hb = document.querySelector(".hamburger"); if (hb) hb.focus();
+  }
+});
+
+/* ===== Komponen borang ===== */
+function medan(id, label, atribut, petunjuk, wajib) {
+  const input = h("input", Object.assign({ class: "input", id: id, name: id, "aria-describedby": id + "-ralat" }, atribut));
+  const ralat = h("div", { class: "ralat-medan", id: id + "-ralat", role: "alert" });
+  return { input, ralat, el: h("div", { class: "medan" },
+    h("label", { for: id }, label, wajib === false ? "" : h("span", { class: "wajib", "aria-hidden": "true" }, " *")),
+    input, petunjuk ? h("div", { class: "petunjuk" }, petunjuk) : null, ralat) };
+}
+function tetapkanRalat(m, mesej) {
+  m.ralat.textContent = mesej || "";
+  if (mesej) m.input.setAttribute("aria-invalid", "true"); else m.input.removeAttribute("aria-invalid");
+}
+function medanKataLaluan(id, label, atribut, petunjuk) {
+  const m = medan(id, label, Object.assign({ type: "password" }, atribut), petunjuk);
+  const tunjuk = h("button", { type: "button", class: "btn sekunder", "aria-pressed": "false", onclick: () => {
+    const lihat = m.input.type === "password";
+    m.input.type = lihat ? "text" : "password";
+    tunjuk.textContent = lihat ? "Sembunyi" : "Tunjuk";
+    tunjuk.setAttribute("aria-pressed", String(lihat));
+  } }, "Tunjuk");
+  const label2 = m.el.querySelector("label");
+  m.el.replaceChildren(label2, h("div", { class: "input-baris" }, m.input, tunjuk),
+    ...(petunjuk ? [h("div", { class: "petunjuk" }, petunjuk)] : []), m.ralat);
+  return m;
+}
+function butangHantar(teks) {
+  return h("button", { type: "submit", class: "btn penuh" }, teks);
+}
+function sedangHantar(btn, teksAsal, hantar) {
+  btn.disabled = hantar; btn.textContent = hantar ? "Menghantar..." : teksAsal;
+}
+
+/* ===== S-01 Login ===== */
+function skrinLogin() {
+  const username = medan("username", "Username", { type: "text", autocomplete: "username", autocapitalize: "none", autocorrect: "off", spellcheck: "false", required: true, maxlength: 30 });
+  const kata = medanKataLaluan("kata_laluan", "Kata laluan", { autocomplete: "current-password", required: true, maxlength: 100 });
+  const kotakRalat = h("div", { class: "kotak ralat", role: "alert", hidden: true });
+  const btn = butangHantar("Log Masuk");
+  // Notis kekal sehingga login berjaya atau log keluar (render boleh berlaku lebih sekali selepas hashchange).
+  const notis = state.notis ? h("div", { class: "kotak info", role: "status" }, state.notis) : null;
+
+  const borang = h("form", { novalidate: true, onsubmit: async (e) => {
+    e.preventDefault();
+    kotakRalat.hidden = true; tetapkanRalat(username, ""); tetapkanRalat(kata, "");
+    let sah = true;
+    if (!username.input.value.trim()) { tetapkanRalat(username, "Sila isi username."); sah = false; }
+    if (!kata.input.value) { tetapkanRalat(kata, "Sila isi kata laluan."); sah = false; }
+    if (!sah) return;
+    sedangHantar(btn, "Log Masuk", true);
+    try {
+      const me = await api("login", { username: username.input.value, kata_laluan: kata.input.value });
+      kata.input.value = "";
+      tetapkanSesi(me);
+      location.hash = me.wajib_tukar_kata_laluan ? "#/tukar-kata-laluan" : "#/dashboard";
+      render();
+    } catch (err) {
+      kotakRalat.textContent = err.mesej || "Sesuatu tidak kena. Cuba lagi.";
+      kotakRalat.hidden = false;
+      if (err.kod === "LOGIN_GAGAL") kata.input.value = "";
+    } finally {
+      sedangHantar(btn, "Log Masuk", false);
+    }
+  } },
+    username.el, kata.el, kotakRalat, btn);
+
+  return h("div", { class: "login-wrap" }, h("div", { class: "kad login-kad" },
+    logo(),
+    h("h1", {}, "Dashboard Kokurikulum"),
+    h("p", { class: "sub muted" }, "Log masuk untuk meneruskan"),
+    API_URL ? null : h("div", { class: "kotak amaran", role: "alert" }, ikon("amaran"),
+      h("div", {}, "API_URL belum ditetapkan. Buka index.html dan tampal Web app URL Apps Script pada baris ", h("code", {}, "const API_URL"), ".")),
+    notis, borang));
+}
+
+/* ===== S-14 Tukar Kata Laluan ===== */
+function skrinTukarKataLaluan() {
+  const dipaksa = state.me.wajib_tukar_kata_laluan;
+  const lama = medanKataLaluan("kata_lama", "Kata laluan semasa", { autocomplete: "current-password", required: true, maxlength: 100 });
+  const baru = medanKataLaluan("kata_baru", "Kata laluan baharu", { autocomplete: "new-password", required: true, maxlength: 100 }, "Minimum 8 aksara.");
+  const sahkan = medanKataLaluan("kata_sahkan", "Sahkan kata laluan baharu", { autocomplete: "new-password", required: true, maxlength: 100 });
+  const kotakRalat = h("div", { class: "kotak ralat", role: "alert", hidden: true });
+  const btn = butangHantar("Simpan Kata Laluan");
+
+  const borang = h("form", { novalidate: true, onsubmit: async (e) => {
+    e.preventDefault();
+    kotakRalat.hidden = true; [lama, baru, sahkan].forEach((m) => tetapkanRalat(m, ""));
+    let sah = true;
+    if (!lama.input.value) { tetapkanRalat(lama, "Sila isi kata laluan semasa."); sah = false; }
+    if (baru.input.value.length < 8) { tetapkanRalat(baru, "Kata laluan baharu mesti sekurang-kurangnya 8 aksara."); sah = false; }
+    else if (baru.input.value === lama.input.value) { tetapkanRalat(baru, "Kata laluan baharu mesti berbeza daripada yang semasa."); sah = false; }
+    if (sahkan.input.value !== baru.input.value) { tetapkanRalat(sahkan, "Pengesahan tidak sepadan dengan kata laluan baharu."); sah = false; }
+    if (!sah) return;
+    sedangHantar(btn, "Simpan Kata Laluan", true);
+    try {
+      const me = await api("tukarKataLaluan", { kata_lama: lama.input.value, kata_baru: baru.input.value });
+      [lama, baru, sahkan].forEach((m) => { m.input.value = ""; });
+      state.me = Object.assign({}, state.me, me);
+      toast("Kata laluan berjaya ditukar.");
+      location.hash = "#/dashboard";
+      render();
+    } catch (err) {
+      if (err.kod === "KATA_LAMA_SALAH") tetapkanRalat(lama, err.mesej);
+      else if (err.kod === "VALIDASI") tetapkanRalat(baru, err.mesej);
+      else { kotakRalat.textContent = err.mesej || "Sesuatu tidak kena. Cuba lagi."; kotakRalat.hidden = false; }
+    } finally {
+      sedangHantar(btn, "Simpan Kata Laluan", false);
+    }
+  } }, lama.el, baru.el, sahkan.el, kotakRalat, btn);
+
+  return h("div", { style: "max-width:480px" },
+    h("div", { class: "tajuk-halaman" }, h("h1", {}, "Tukar Kata Laluan"), h("p", { class: "muted" }, "S-14")),
+    dipaksa ? h("div", { class: "kotak amaran", role: "status" }, ikon("amaran"), "Anda mesti menukar kata laluan sebelum meneruskan.") : null,
+    h("div", { class: "kad" }, borang));
+}
+
+/* ===== S-02 Dashboard (asas) ===== */
+function skrinDashboard() {
+  const me = state.me;
+  const admin = me.peranan === "Admin";
+  const pintas = [
+    { hash: "#/aktiviti", label: "Aktiviti", ket: "Lihat dan cipta aktiviti kokurikulum.", ikon: "kalendar", fasa: 3 },
+    { hash: "#/murid", label: "Senarai Murid", ket: "Cari murid dan semak penglibatan.", ikon: "murid", fasa: 2 }
+  ];
+  if (admin) pintas.push(
+    { hash: "#/statistik", label: "Statistik", ket: "Murid unik mengikut peringkat.", ikon: "carta", fasa: 5 },
+    { hash: "#/urus-murid", label: "Urus Murid", ket: "Import senarai murid dari Excel.", ikon: "muatnaik", fasa: 2 },
+    { hash: "#/urus-guru", label: "Urus Guru", ket: "Tambah guru dan reset kata laluan.", ikon: "guru", fasa: 2 },
+    { hash: "#/tetapan", label: "Tetapan & Demo", ket: "Nama sekolah dan kosongkan data demo.", ikon: "tetapan", fasa: 2 });
+  const tamat = me.sesi_tamat ? new Date(me.sesi_tamat).toLocaleTimeString("ms-MY", { hour: "numeric", minute: "2-digit" }) : "";
+
+  return h("div", {},
+    h("div", { class: "tajuk-halaman" }, h("h1", {}, "Dashboard"),
+      h("p", { class: "muted" }, "Selamat datang, " + me.nama + ". ", h("span", { class: "lencana " + (admin ? "admin" : "") }, me.peranan))),
+    admin && me.demo_aktif ? h("div", { class: "kotak amaran", role: "status" }, ikon("amaran"),
+      h("div", {}, h("strong", {}, "Mod demo aktif. "), "Data dan akaun guru demo masih ada. Kosongkan di ", h("a", { href: "#/tetapan" }, "Tetapan & Demo"), " sebelum guna data sebenar.")) : null,
+    h("div", { class: "kad" },
+      h("h3", {}, me.nama_sekolah || "Dashboard Kokurikulum"),
+      h("p", { class: "muted" }, "Tahun semasa: " + (me.tahun_semasa || "-") + (tamat ? " • Sesi tamat pada " + tamat : ""))),
+    h("h2", { style: "margin-top:24px" }, "Jalan pintas"),
+    h("div", { class: "grid-kad", style: "margin-top:8px" }, pintas.map((p) =>
+      h("a", { class: "kad pintas", href: p.hash }, h("span", { class: "tajuk" }, ikon(p.ikon), p.label), h("span", { class: "muted" }, p.ket),
+        h("span", { class: "lencana fasa" }, "Dibina dalam Fasa " + p.fasa)))));
+}
+
+function skrinBelumSedia(menu) {
+  return h("div", {},
+    h("div", { class: "tajuk-halaman" }, h("h1", {}, menu.label), h("p", { class: "muted" }, menu.skrin)),
+    h("div", { class: "kad" }, h("h3", {}, "Skrin ini belum dibina"),
+      h("p", { class: "muted" }, "Dijadualkan dalam Fasa " + menu.fasa + " mengikut IPD. Menu dan kawalan akses sudah berfungsi."),
+      h("a", { class: "btn sekunder", href: "#/dashboard" }, "Kembali ke Dashboard")));
+}
+
+function skrinTiadaKebenaran() {
+  return h("div", {},
+    h("div", { class: "tajuk-halaman" }, h("h1", {}, "Tiada kebenaran")),
+    h("div", { class: "kad" }, h("p", {}, "Skrin ini untuk Admin sahaja. Akaun anda tidak dibenarkan membukanya."),
+      h("a", { class: "btn", href: "#/dashboard" }, "Kembali ke Dashboard")));
+}
+
+/* ===== Mula ===== */
+window.addEventListener("hashchange", render);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && state.me && state.me.sesi_tamat && Date.now() >= state.me.sesi_tamat) tamatSesi("Sesi tamat, sila login semula.");
+});
+
+(async function mula() {
+  if (state.token) {
+    render();                                   // paparan "Memuatkan..."
+    try {
+      tetapkanSesi(await api("me"));
+    } catch (err) {
+      // TIADA_SESI sudah dikendalikan oleh api() (tamatSesi). Ralat lain (cth rangkaian): paparkan di login.
+      if (err.kod !== "TIADA_SESI") { state.token = null; simpan.buang("kok_token"); state.notis = err.mesej || ""; }
+    }
+  }
+  if (!location.hash) location.hash = state.me ? "#/dashboard" : "#/login";
+  render();
+})();
+
+</script>
+</body>
+</html>

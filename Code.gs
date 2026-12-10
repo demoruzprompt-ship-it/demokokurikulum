@@ -1,0 +1,1071 @@
+/**
+ * Dashboard Kokurikulum - Code.gs
+ * Backend Google Apps Script (container-bound pada Google Sheet "Kokurikulum DB").
+ *
+ * Rujukan: BSD seksyen 3 (jadual), 4 (akses), 5 (fail), 6 (setup dan demo).
+ *
+ * ISI FAIL
+ *   1. Pemalar dan SCHEMA
+ *   2. Util asas (Sheet, ID, hash, kunci)
+ *   3. FASA 0: setupSystem(), muatDemo(), clearDemoData(), jagaMingguan()
+ *   4. FASA 1: doGet/doPost, auth, login, logout, me, tukarKataLaluan, audit
+ */
+
+// =====================================================================
+// 1. PEMALAR DAN SCHEMA
+// =====================================================================
+
+const TZ = 'Asia/Kuala_Lumpur';
+const NAMA_FOLDER_UTAMA = 'Kokurikulum_Files';
+const AWALAN_BACKUP = 'Backup_Kokurikulum_DB_';
+const BILANGAN_BACKUP = 8;
+const HASH_PUSINGAN = 1000;          // key stretching SHA-256 (TRD seksyen 5)
+const FORMAT_TARIKH = 'dd/MM/yyyy';
+const FORMAT_MASA = 'dd/MM/yyyy HH:mm';
+const NAMA_SHEET_LALAI = ['Sheet1', 'Helaian1', 'Hoja1', 'Feuille 1', 'Tabelle1'];
+
+// BSD seksyen 6.2
+const SCHEMA = {
+  pengguna:   ['pengguna_id','nama','username','peranan','password_hash','salt','wajib_tukar_kata_laluan','aktif','last_login','created_at','is_demo'],
+  sesi:       ['token_hash','pengguna_id','created_at','expires_at'],
+  murid:      ['murid_id','no_murid','nama','no_kp','jantina','tingkatan','kelas','status','created_at','is_demo'],
+  aktiviti:   ['aktiviti_id','nama_aktiviti','kategori','peringkat','tarikh_mula','tarikh_tamat','tahun','lokasi','penganjur','catatan','created_by','created_at','dipadam','is_demo'],
+  penyertaan: ['penyertaan_id','aktiviti_id','murid_id','pencapaian','catatan','created_by','created_at','dipadam','is_demo'],
+  sijil:      ['sijil_id','penyertaan_id','jenis_sijil','nama_fail','drive_file_id','mime_type','saiz_kb','uploaded_by','uploaded_at','dipadam','is_demo'],
+  surat_bskk: ['surat_id','aktiviti_id','tajuk_surat','no_rujukan','tarikh_surat','nama_fail','drive_file_id','mime_type','saiz_kb','uploaded_by','uploaded_at','dipadam','is_demo'],
+  senarai:    ['jenis','nilai','urutan','aktif'],
+  tetapan:    ['kunci','nilai','penerangan'],
+  log_audit:  ['log_id','masa','pengguna_id','tindakan','objek','objek_id','ringkasan']
+};
+
+// Jenis lajur: menentukan format sel dan cara baca. Lajur tanpa jenis = teks bebas
+// (nama, catatan, dll.) yang diberi awalan ' jika bermula = + - @ (anti formula injection).
+const LAJUR_BOOL = ['wajib_tukar_kata_laluan', 'aktif', 'dipadam', 'is_demo'];
+const LAJUR_NOMBOR = ['tingkatan', 'tahun', 'saiz_kb', 'urutan'];
+const LAJUR_TARIKH = ['tarikh_mula', 'tarikh_tamat', 'tarikh_surat'];
+const LAJUR_MASA = ['created_at', 'expires_at', 'last_login', 'uploaded_at', 'masa'];
+// Lajur kod/ID: format teks biasa (@) supaya "D001" atau "0123" tidak ditukar oleh Sheets.
+const LAJUR_KOD = ['pengguna_id', 'username', 'password_hash', 'salt', 'token_hash', 'murid_id', 'no_murid',
+  'no_kp', 'kelas', 'aktiviti_id', 'penyertaan_id', 'sijil_id', 'surat_id', 'log_id', 'drive_file_id',
+  'no_rujukan', 'created_by', 'uploaded_by', 'objek_id', 'jenis', 'nilai', 'kunci'];
+
+const LEBAR_LAJUR = {
+  nama: 220, nama_aktiviti: 300, tajuk_surat: 280, nama_fail: 220, catatan: 260, ringkasan: 320,
+  password_hash: 260, salt: 200, token_hash: 260, drive_file_id: 260, penerangan: 320, nilai: 240,
+  kunci: 200, lokasi: 180, penganjur: 180, username: 150, kelas: 110
+};
+
+// BSD seksyen 6.3
+const SEED_SENARAI = [
+  ['kategori', 'Sukan & Permainan', 1], ['kategori', 'Unit Beruniform', 2], ['kategori', 'Kelab & Persatuan', 3],
+  ['peringkat', 'Sekolah', 1], ['peringkat', 'Daerah', 2], ['peringkat', 'Negeri', 3],
+  ['peringkat', 'Kebangsaan', 4], ['peringkat', 'Antarabangsa', 5],
+  ['pencapaian', 'Johan', 1], ['pencapaian', 'Naib Johan', 2], ['pencapaian', 'Tempat Ketiga', 3],
+  ['pencapaian', 'Pingat Emas', 4], ['pencapaian', 'Pingat Perak', 5], ['pencapaian', 'Pingat Gangsa', 6],
+  ['pencapaian', 'Saguhati', 7], ['pencapaian', 'Penyertaan sahaja', 8],
+  ['jenis_sijil', 'Penyertaan', 1], ['jenis_sijil', 'Pencapaian', 2]
+];
+
+// BSD seksyen 3 (tetapan) dan 6.3. Kunci ID folder dan fail demo diisi oleh setup.
+const SEED_TETAPAN = [
+  ['NAMA_SEKOLAH', '[Nama Sekolah]', 'Dipaparkan di bar atas'],
+  ['TAHUN_SEMASA', '', 'Tahun lalai untuk tapisan dan statistik'],
+  ['SESI_JAM', '8', 'Tempoh sesi login (jam)'],
+  ['MAKS_SAIZ_MB', '5', 'Saiz maksimum satu fail muat naik (MB)'],
+  ['DEMO_AKTIF', 'TIDAK', 'YA = akaun demo boleh login'],
+  ['DEMO_DIMUAT', 'TIDAK', 'YA = data demo pernah dimuat oleh setupSystem()'],
+  ['FOLDER_UTAMA_ID', '', 'ID folder Drive utama (jangan ubah)'],
+  ['FOLDER_SIJIL_ID', '', 'ID folder Sijil (jangan ubah)'],
+  ['FOLDER_SURAT_ID', '', 'ID folder Surat_BSKK (jangan ubah)'],
+  ['FOLDER_BACKUP_ID', '', 'ID folder Backup (jangan ubah)'],
+  ['DEMO_SIJIL_FILE_ID', '', 'ID fail PDF sijil demo'],
+  ['DEMO_SURAT_FILE_ID', '', 'ID fail PDF surat demo'],
+  ['VERSI_SKEMA', '1', 'Versi skema database']
+];
+
+// =====================================================================
+// 2. UTIL ASAS
+// =====================================================================
+
+function ss_() {
+  return SpreadsheetApp.getActiveSpreadsheet();
+}
+
+function tab_(nama) {
+  const sh = ss_().getSheetByName(nama);
+  if (!sh) throw new Error('Tab "' + nama + '" tidak wujud. Jalankan setupSystem().');
+  return sh;
+}
+
+function id_(awalan) {
+  return awalan + '-' + Utilities.getUuid().replace(/-/g, '').substring(0, 8);
+}
+
+function benar_(v) {
+  return v === true || String(v).toUpperCase() === 'TRUE';
+}
+
+function sha256Hex_(teks) {
+  const bait = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, teks, Utilities.Charset.UTF_8);
+  return bait.map(function (b) {
+    const x = b < 0 ? b + 256 : b;
+    return (x < 16 ? '0' : '') + x.toString(16);
+  }).join('');
+}
+
+function formatTarikh_(d, corak) {
+  return Utilities.formatDate(d, TZ, corak);
+}
+
+function tarikhDari_(teks) { // 'yyyy-MM-dd' -> Date pada zon Asia/Kuala_Lumpur
+  return Utilities.parseDate(teks, TZ, 'yyyy-MM-dd');
+}
+
+// Kunci penulisan. Tidak boleh bersarang: panggilan dalam kunci yang sama terus dijalankan.
+let KUNCI_DALAM_ = 0;
+function denganKunci_(fn, tungguMs) {
+  if (KUNCI_DALAM_ > 0) return fn();
+  const kunci = LockService.getScriptLock();
+  try {
+    kunci.waitLock(tungguMs || 20000);
+  } catch (e) {
+    throw { api: true, kod: 'SIBUK', mesej: 'Sistem sibuk. Sila cuba lagi sebentar.' };
+  }
+  KUNCI_DALAM_++;
+  try {
+    return fn();
+  } finally {
+    KUNCI_DALAM_--;
+    kunci.releaseLock();
+  }
+}
+
+// ---- Baca dan tulis jadual (semua ikut nama lajur, bukan kedudukan) ----
+
+let PETA_MEMO_ = {};
+function petaLajur_(sh) {
+  const nama = sh.getName();
+  if (PETA_MEMO_[nama]) return PETA_MEMO_[nama];
+  const lc = sh.getLastColumn();
+  const peta = {};
+  if (lc > 0) {
+    sh.getRange(1, 1, 1, lc).getValues()[0].forEach(function (h, i) {
+      if (h !== '' && peta[String(h)] === undefined) peta[String(h)] = i;
+    });
+  }
+  PETA_MEMO_[nama] = peta;
+  return peta;
+}
+
+function tukarJenis_(lajur, v) {
+  if (LAJUR_BOOL.indexOf(lajur) >= 0) return benar_(v);
+  if (LAJUR_NOMBOR.indexOf(lajur) >= 0) return v === '' ? '' : Number(v);
+  if (LAJUR_TARIKH.indexOf(lajur) >= 0 || LAJUR_MASA.indexOf(lajur) >= 0) return v;
+  if (v === '' || v === null) return '';
+  if (v instanceof Date) return v.toISOString();
+  return String(v);
+}
+
+function bacaJadual_(nama) {
+  const sh = tab_(nama);
+  const lr = sh.getLastRow();
+  const lc = sh.getLastColumn();
+  if (lr < 2 || lc < 1) return [];
+  const nilai = sh.getRange(1, 1, lr, lc).getValues();
+  const kepala = nilai[0].map(String);
+  const hasil = [];
+  for (let r = 1; r < nilai.length; r++) {
+    const baris = nilai[r];
+    if (baris.every(function (v) { return v === ''; })) continue;
+    const o = { _baris: r + 1 };
+    for (let c = 0; c < kepala.length; c++) {
+      if (kepala[c] !== '') o[kepala[c]] = tukarJenis_(kepala[c], baris[c]);
+    }
+    hasil.push(o);
+  }
+  return hasil;
+}
+
+// Teks bebas yang bermula = + - @ (atau tab/CR) diberi awalan ' (TRD seksyen 6). Lajur kod
+// berformat teks (@) sudah selamat dan tidak diberi awalan supaya ' tidak tersimpan literal.
+function nilaiSel_(lajur, v) {
+  if (typeof v === 'string' && LAJUR_KOD.indexOf(lajur) < 0 && /^[=+\-@\t\r]/.test(v)) return "'" + v;
+  return v;
+}
+
+function tambahBaris_(nama, rekod) {
+  if (!rekod.length) return 0;
+  const sh = tab_(nama);
+  const peta = petaLajur_(sh);
+  let nLajur = 0;
+  Object.keys(peta).forEach(function (k) { nLajur = Math.max(nLajur, peta[k] + 1); });
+  const baris = rekod.map(function (o) {
+    const arr = [];
+    for (let i = 0; i < nLajur; i++) arr.push('');
+    Object.keys(o).forEach(function (k) {
+      if (peta[k] === undefined) throw new Error('Lajur "' + k + '" tiada dalam tab ' + nama);
+      arr[peta[k]] = nilaiSel_(k, o[k]);
+    });
+    return arr;
+  });
+  const mula = sh.getLastRow() + 1;
+  const akhir = mula + baris.length - 1;
+  if (akhir > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), akhir - sh.getMaxRows() + 200);
+  sh.getRange(mula, 1, baris.length, nLajur).setValues(baris);
+  return baris.length;
+}
+
+function kemaskiniBaris_(nama, noBaris, perubahan) {
+  const sh = tab_(nama);
+  const peta = petaLajur_(sh);
+  Object.keys(perubahan).forEach(function (k) {
+    if (peta[k] === undefined) throw new Error('Lajur "' + k + '" tiada dalam tab ' + nama);
+    sh.getRange(noBaris, peta[k] + 1).setValue(nilaiSel_(k, perubahan[k]));
+  });
+}
+
+// Padam baris (nombor baris Sheet) dengan memadam blok bersebelahan dari bawah ke atas.
+function padamBaris_(nama, senaraiNoBaris) {
+  if (!senaraiNoBaris.length) return 0;
+  const sh = tab_(nama);
+  const nombor = senaraiNoBaris.slice().sort(function (a, b) { return b - a; });
+  // Sheet tidak boleh kehilangan semua baris bukan-beku.
+  if (sh.getMaxRows() - nombor.length < 3) sh.insertRowsAfter(sh.getMaxRows(), 10);
+  let i = 0;
+  while (i < nombor.length) {
+    let j = i;
+    while (j + 1 < nombor.length && nombor[j + 1] === nombor[j] - 1) j++;
+    sh.deleteRows(nombor[j], nombor[i] - nombor[j] + 1);
+    i = j + 1;
+  }
+  return nombor.length;
+}
+
+// ---- Tetapan dan senarai ----
+
+let TETAPAN_MEMO_ = null;
+function semuaTetapan_() {
+  if (TETAPAN_MEMO_) return TETAPAN_MEMO_;
+  const m = {};
+  bacaJadual_('tetapan').forEach(function (r) { m[r.kunci] = r.nilai; });
+  TETAPAN_MEMO_ = m;
+  return m;
+}
+
+function getTetapan_(kunci) {
+  const v = semuaTetapan_()[kunci];
+  return v === undefined ? '' : String(v);
+}
+
+function setTetapan_(kunci, nilai, penerangan) {
+  const baris = bacaJadual_('tetapan').filter(function (r) { return r.kunci === kunci; })[0];
+  if (baris) {
+    kemaskiniBaris_('tetapan', baris._baris, { nilai: String(nilai) });
+  } else {
+    tambahBaris_('tetapan', [{ kunci: kunci, nilai: String(nilai), penerangan: penerangan || '' }]);
+  }
+  TETAPAN_MEMO_ = null;
+}
+
+function senaraiAktif_(jenis) {
+  let baris = [];
+  try {
+    baris = bacaJadual_('senarai').filter(function (r) { return r.jenis === jenis && r.aktif; });
+  } catch (e) { baris = []; }
+  if (!baris.length) { // senarai belum di-seed: guna nilai asal
+    return SEED_SENARAI.filter(function (s) { return s[0] === jenis; })
+      .sort(function (a, b) { return a[2] - b[2]; })
+      .map(function (s) { return s[1]; });
+  }
+  return baris.sort(function (a, b) { return a.urutan - b.urutan; }).map(function (r) { return r.nilai; });
+}
+
+// ---- Kata laluan ----
+
+function garamBaru_() {
+  return Utilities.getUuid().replace(/-/g, '');
+}
+
+// Format simpanan: "<pusingan>$<hex>". Pusingan disimpan supaya boleh dinaikkan kemudian
+// tanpa memutuskan hash lama.
+function hashKataLaluan_(kata, salt, pusingan) {
+  const n = pusingan || HASH_PUSINGAN;
+  let h = sha256Hex_(salt + ':' + kata);
+  for (let i = 0; i < n; i++) h = sha256Hex_(h + ':' + salt + ':' + kata);
+  return n + '$' + h;
+}
+
+function samaTeks_(a, b) { // banding masa tetap
+  a = String(a); b = String(b);
+  let beza = a.length ^ b.length;
+  const n = Math.max(a.length, b.length);
+  for (let i = 0; i < n; i++) beza |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0);
+  return beza === 0;
+}
+
+function sahkanKataLaluan_(kata, salt, simpanan) {
+  const bahagian = String(simpanan).split('$');
+  const n = parseInt(bahagian[0], 10);
+  if (!n || bahagian.length !== 2) return false;
+  return samaTeks_(hashKataLaluan_(kata, salt, n), simpanan);
+}
+
+function kataLaluanRawak_(panjang) {
+  const abjad = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+  for (let cuba = 0; cuba < 100; cuba++) {
+    const hex = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
+    let s = '';
+    for (let i = 0; i < panjang; i++) s += abjad.charAt(parseInt(hex.substr(i * 3, 3), 16) % abjad.length);
+    if (/[A-Z]/.test(s) && /[a-z]/.test(s) && /[0-9]/.test(s)) return s;
+  }
+  throw new Error('Gagal menjana kata laluan rawak');
+}
+
+// =====================================================================
+// 3. FASA 0: SETUP (F-10)
+// =====================================================================
+
+/**
+ * Dijalankan SEKALI oleh admin dari editor Apps Script. Selamat dijalankan semula:
+ * tidak memadam data, tidak menggandakan data.
+ */
+function setupSystem() {
+  const ringkas = { dicipta: [], sedia: [] };
+  const kataLaluanAdmin = denganKunci_(function () {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    PETA_MEMO_ = {};
+    TETAPAN_MEMO_ = null;
+    ss.setSpreadsheetTimeZone(TZ);
+    Object.keys(SCHEMA).forEach(function (nama) {
+      pastikanTab_(ss, nama, SCHEMA[nama], ringkas);
+    });
+    buangSheet1Kosong_(ss);
+    pasangDropdown_(ss);
+    lindungiTab_(ss, ['pengguna', 'sesi', 'log_audit']);
+    pastikanFolderDrive_();
+    seedSenaraiDanTetapan_();
+    const kata = seedAdminAwal_();
+    pasangTriggerMingguan_();
+    if (getTetapan_('DEMO_DIMUAT') !== 'YA') {
+      muatDemo();
+      setTetapan_('DEMO_DIMUAT', 'YA');
+      setTetapan_('DEMO_AKTIF', 'YA');
+    }
+    return kata;
+  }, 30000);
+  // Dialog dipapar selepas kunci dilepaskan (alert menunggu pengguna tekan OK).
+  return paparRingkasan_(ringkas, kataLaluanAdmin);
+}
+
+// 0.1 Cipta tab, tambah header yang hilang, freeze, format, lebar lajur
+function pastikanTab_(ss, nama, header, ringkas) {
+  let sh = ss.getSheetByName(nama);
+  if (!sh) {
+    sh = ss.insertSheet(nama);
+    ringkas.dicipta.push(nama);
+  } else {
+    ringkas.sedia.push(nama);
+  }
+  delete PETA_MEMO_[nama];
+
+  // Header: tambah yang hilang di hujung kanan, tidak ubah susunan atau data sedia ada.
+  const lc = sh.getLastColumn();
+  const semasa = lc > 0 ? sh.getRange(1, 1, 1, lc).getValues()[0].map(String) : [];
+  while (semasa.length && semasa[semasa.length - 1] === '') semasa.pop();
+  let berubah = false;
+  header.forEach(function (h) {
+    if (semasa.indexOf(h) === -1) { semasa.push(h); berubah = true; }
+  });
+  if (berubah) sh.getRange(1, 1, 1, semasa.length).setValues([semasa]);
+
+  // Format header
+  sh.getRange(1, 1, 1, semasa.length)
+    .setFontWeight('bold').setBackground('#1D4E89').setFontColor('#FFFFFF');
+  sh.setFrozenRows(1);
+
+  // Format lajur data dan lebar
+  const baris = Math.max(sh.getMaxRows() - 1, 1);
+  semasa.forEach(function (h, i) {
+    const lajur = i + 1;
+    sh.setColumnWidth(lajur, LEBAR_LAJUR[h] || 130);
+    if (LAJUR_TARIKH.indexOf(h) >= 0) sh.getRange(2, lajur, baris, 1).setNumberFormat(FORMAT_TARIKH);
+    else if (LAJUR_MASA.indexOf(h) >= 0) sh.getRange(2, lajur, baris, 1).setNumberFormat(FORMAT_MASA);
+    else if (LAJUR_KOD.indexOf(h) >= 0) sh.getRange(2, lajur, baris, 1).setNumberFormat('@');
+  });
+  return sh;
+}
+
+function buangSheet1Kosong_(ss) {
+  ss.getSheets().forEach(function (sh) {
+    if (NAMA_SHEET_LALAI.indexOf(sh.getName()) >= 0 && !SCHEMA[sh.getName()] &&
+        sh.getLastRow() === 0 && sh.getLastColumn() === 0 && ss.getSheets().length > 1) {
+      ss.deleteSheet(sh);
+    }
+  });
+}
+
+// 0.2 Dropdown, perlindungan tab, folder Drive
+function pasangDropdown_(ss) {
+  const bool = ['TRUE', 'FALSE'];
+  const peraturan = {
+    pengguna:   { peranan: ['Admin', 'Guru'], wajib_tukar_kata_laluan: bool, aktif: bool, is_demo: bool },
+    murid:      { jantina: ['L', 'P'], status: ['Aktif', 'Tamat', 'Berpindah'], is_demo: bool },
+    aktiviti:   { kategori: senaraiAktif_('kategori'), peringkat: senaraiAktif_('peringkat'), dipadam: bool, is_demo: bool },
+    penyertaan: { pencapaian: senaraiAktif_('pencapaian'), dipadam: bool, is_demo: bool },
+    sijil:      { jenis_sijil: senaraiAktif_('jenis_sijil'), dipadam: bool, is_demo: bool },
+    surat_bskk: { dipadam: bool, is_demo: bool },
+    senarai:    { jenis: ['kategori', 'peringkat', 'pencapaian', 'jenis_sijil'], aktif: bool }
+  };
+  Object.keys(peraturan).forEach(function (nama) {
+    const sh = ss.getSheetByName(nama);
+    if (!sh) return;
+    const peta = petaLajur_(sh);
+    const baris = Math.max(sh.getMaxRows() - 1, 1);
+    Object.keys(peraturan[nama]).forEach(function (lajur) {
+      if (peta[lajur] === undefined) return;
+      const rule = SpreadsheetApp.newDataValidation()
+        .requireValueInList(peraturan[nama][lajur], true)
+        .setAllowInvalid(false)
+        .build();
+      sh.getRange(2, peta[lajur] + 1, baris, 1).setDataValidation(rule);
+    });
+  });
+}
+
+function lindungiTab_(ss, senarai) {
+  senarai.forEach(function (nama) {
+    const sh = ss.getSheetByName(nama);
+    if (!sh) return;
+    if (sh.getProtections(SpreadsheetApp.ProtectionType.SHEET).length > 0) return;
+    sh.protect().setDescription('Tab sistem: jangan edit tangan').setWarningOnly(true);
+  });
+}
+
+function folderAda_(id) {
+  if (!id) return null;
+  try {
+    const f = DriveApp.getFolderById(id);
+    return f.isTrashed() ? null : f;
+  } catch (e) {
+    return null;
+  }
+}
+
+function folderPastikan_(kunci, induk, nama) {
+  const sedia = folderAda_(kunci ? getTetapan_(kunci) : '');
+  if (sedia) return sedia;
+  let f = null;
+  if (induk) {
+    const it = induk.getFoldersByName(nama);
+    while (it.hasNext()) {
+      const c = it.next();
+      if (!c.isTrashed()) { f = c; break; }
+    }
+    if (!f) f = induk.createFolder(nama);
+  } else {
+    f = DriveApp.createFolder(nama);
+  }
+  if (kunci) setTetapan_(kunci, f.getId());
+  return f;
+}
+
+function pastikanFolderDrive_() {
+  const utama = folderPastikan_('FOLDER_UTAMA_ID', null, NAMA_FOLDER_UTAMA);
+  folderPastikan_('FOLDER_SIJIL_ID', utama, 'Sijil');
+  folderPastikan_('FOLDER_SURAT_ID', utama, 'Surat_BSKK');
+  folderPastikan_('FOLDER_BACKUP_ID', utama, 'Backup');
+  folderPastikan_('', utama, 'Demo');   // folder Demo dicari mengikut nama
+  return utama;
+}
+
+function folderDemo_() {
+  return folderPastikan_('', folderPastikan_('FOLDER_UTAMA_ID', null, NAMA_FOLDER_UTAMA), 'Demo');
+}
+
+// 0.3 Seed senarai, tetapan dan admin awal
+function seedSenaraiDanTetapan_() {
+  if (bacaJadual_('senarai').length === 0) {
+    tambahBaris_('senarai', SEED_SENARAI.map(function (s) {
+      return { jenis: s[0], nilai: s[1], urutan: s[2], aktif: true };
+    }));
+  }
+  const sedia = semuaTetapan_();
+  const baharu = [];
+  SEED_TETAPAN.forEach(function (t) {
+    if (sedia[t[0]] === undefined) {
+      const nilai = t[0] === 'TAHUN_SEMASA' ? formatTarikh_(new Date(), 'yyyy') : t[1];
+      baharu.push({ kunci: t[0], nilai: nilai, penerangan: t[2] });
+    }
+  });
+  if (baharu.length) tambahBaris_('tetapan', baharu);
+  TETAPAN_MEMO_ = null;
+}
+
+function seedAdminAwal_() {
+  const ada = bacaJadual_('pengguna').some(function (p) { return p.peranan === 'Admin' && !p.is_demo; });
+  if (ada) return null;
+  const kata = kataLaluanRawak_(12);
+  const salt = garamBaru_();
+  tambahBaris_('pengguna', [{
+    pengguna_id: id_('P'), nama: 'Pentadbir Sistem', username: 'admin', peranan: 'Admin',
+    password_hash: hashKataLaluan_(kata, salt), salt: salt, wajib_tukar_kata_laluan: true,
+    aktif: true, last_login: '', created_at: new Date(), is_demo: false
+  }]);
+  return kata;
+}
+
+// 0.4 Data demo (BSD seksyen 6.4). ID demo tetap (cth M-demo0001) supaya muatDemo() boleh
+// disambung semula dengan selamat jika terhenti separuh jalan.
+const DEMO_KATA_LALUAN = 'Demo@1234';
+const DEMO_PENGGUNA = [
+  ['P-demo0001', 'guru.demo1', 'Cikgu Aminah (Demo)'],
+  ['P-demo0002', 'guru.demo2', 'Cikgu Razif (Demo)']
+];
+const DEMO_MURID = [
+  ['D001', 'Ahmad Danial bin Razak', 'L', '1 Amanah'], ['D002', 'Nur Aisyah binti Kamal', 'P', '1 Amanah'],
+  ['D003', 'Muhammad Hafiz bin Ismail', 'L', '1 Amanah'], ['D004', 'Siti Balqis binti Azman', 'P', '1 Amanah'],
+  ['D005', 'Adam Haikal bin Zulkifli', 'L', '1 Amanah'], ['D006', 'Nurul Izzah binti Hamid', 'P', '1 Amanah'],
+  ['D007', 'Imran Hakim bin Yusof', 'L', '2 Bestari'], ['D008', 'Farah Nabilah binti Roslan', 'P', '2 Bestari'],
+  ['D009', 'Aiman Syafiq bin Hashim', 'L', '2 Bestari'], ['D010', 'Alya Sofea binti Rahman', 'P', '2 Bestari'],
+  ['D011', 'Darwisy Iskandar bin Osman', 'L', '2 Bestari'], ['D012', 'Husna Maisarah binti Daud', 'P', '2 Bestari'],
+  ['D013', 'Irfan Zikri bin Latif', 'L', '3 Cemerlang'], ['D014', 'Qistina Dania binti Fauzi', 'P', '3 Cemerlang'],
+  ['D015', 'Haziq Mirza bin Samad', 'L', '3 Cemerlang'], ['D016', 'Nur Syafiqah binti Jamal', 'P', '3 Cemerlang'],
+  ['D017', 'Zafran Aqil bin Nasir', 'L', '3 Cemerlang'], ['D018', 'Maisarah Huda binti Aziz', 'P', '3 Cemerlang'],
+  ['D019', 'Luqman Hakeem bin Salleh', 'L', '4 Dinamik'], ['D020', 'Aina Humaira binti Khalid', 'P', '4 Dinamik'],
+  ['D021', 'Syahmi Naufal bin Rashid', 'L', '4 Dinamik'], ['D022', 'Nabihah Zahra binti Mansor', 'P', '4 Dinamik'],
+  ['D023', 'Arif Danish bin Wahab', 'L', '4 Dinamik'], ['D024', 'Sarah Amani binti Taib', 'P', '4 Dinamik'],
+  ['D025', 'Rayyan Hadi bin Kassim', 'L', '5 Elit'], ['D026', 'Atiqah Nasuha binti Ghani', 'P', '5 Elit'],
+  ['D027', 'Firdaus Hakimi bin Mahmud', 'L', '5 Elit'], ['D028', 'Dayana Insyirah binti Omar', 'P', '5 Elit'],
+  ['D029', 'Harith Aizat bin Ramli', 'L', '5 Elit'], ['D030', 'Insyirah Zulaikha binti Jaafar', 'P', '5 Elit']
+];
+const DEMO_AKTIVITI = [
+  ['A01', 'Kejohanan Olahraga Tahunan Sekolah', 'Sukan & Permainan', 'Sekolah', '2026-03-10', '2026-03-10'],
+  ['A02', 'Pertandingan Pidato Kelab Bahasa', 'Kelab & Persatuan', 'Sekolah', '2026-04-22', '2026-04-22'],
+  ['A03', 'Perkhemahan Kadet Remaja Daerah', 'Unit Beruniform', 'Daerah', '2026-05-14', '2026-05-16'],
+  ['A04', 'Kejohanan Bola Sepak Peringkat Daerah', 'Sukan & Permainan', 'Daerah', '2026-06-02', '2026-06-02'],
+  ['A05', 'Pertandingan Debat Bahasa Melayu Daerah', 'Kelab & Persatuan', 'Daerah', '2026-06-18', '2026-06-18'],
+  ['A06', 'Kejohanan Badminton Peringkat Negeri', 'Sukan & Permainan', 'Negeri', '2026-07-20', '2026-07-20'],
+  ['A07', 'Pertandingan Robotik Peringkat Negeri', 'Kelab & Persatuan', 'Negeri', '2026-08-08', '2026-08-08'],
+  ['A08', 'Karnival Pengakap Peringkat Negeri', 'Unit Beruniform', 'Negeri', '2026-08-21', '2026-08-24'],
+  ['A09', 'Kejohanan Olahraga Peringkat Kebangsaan', 'Sukan & Permainan', 'Kebangsaan', '2026-09-05', '2026-09-05'],
+  ['A10', 'Pertandingan Inovasi Peringkat Kebangsaan', 'Kelab & Persatuan', 'Kebangsaan', '2026-09-19', '2026-09-19'],
+  ['A11', 'Jambori Kadet Polis Peringkat Kebangsaan', 'Unit Beruniform', 'Kebangsaan', '2026-10-10', '2026-10-14'],
+  ['A12', 'Pertandingan Robotik Antarabangsa (Dalam Talian)', 'Kelab & Persatuan', 'Antarabangsa', '2026-11-28', '2026-11-28']
+];
+const DEMO_LOKASI = {
+  Sekolah: ['Padang Sekolah', 'Unit Kokurikulum Sekolah'], Daerah: ['Stadium Daerah', 'PPD'],
+  Negeri: ['Kompleks Sukan Negeri', 'JPN'], Kebangsaan: ['Venue Kebangsaan', 'Kementerian'],
+  Antarabangsa: ['Dalam Talian', 'Penganjur Antarabangsa (Demo)']
+};
+const KOD_PENCAPAIAN = { J: 'Johan', NJ: 'Naib Johan', T3: 'Tempat Ketiga', E: 'Pingat Emas', P: 'Pingat Perak',
+  G: 'Pingat Gangsa', SG: 'Saguhati', PS: 'Penyertaan sahaja' };
+const DEMO_PENYERTAAN = {
+  A01: 'D001:J D002:PS D007:NJ D008:PS D013:T3 D014:PS D019:PS D025:PS',
+  A02: 'D004:J D010:NJ D016:PS D022:PS',
+  A03: 'D001:PS D003:PS D009:PS D015:PS D021:PS D027:PS',
+  A04: 'D013:NJ D019:NJ D020:NJ D025:NJ D026:NJ D030:NJ',
+  A05: 'D004:J D010:J D016:J',
+  A06: 'D001:T3 D007:PS D014:PS',
+  A07: 'D019:P D020:P D025:P',
+  A08: 'D003:PS D009:PS D015:PS D021:G',
+  A09: 'D001:P D007:PS',
+  A10: 'D019:E D020:E D025:E',
+  A11: 'D003:PS D021:PS',
+  A12: 'D019:G D020:G D025:G'
+};
+const DEMO_TANPA_SIJIL_PENYERTAAN = ['A06', 'A11'];  // tiada sijil Penyertaan
+const DEMO_TANPA_SIJIL_PENCAPAIAN = ['A06'];         // tiada sijil Pencapaian
+const DEMO_SURAT_PADA = ['A04', 'A07', 'A09', 'A10'];
+
+function p4_(n) { return ('0000' + n).slice(-4); }
+
+function adaDemo_(nama) {
+  return bacaJadual_(nama).some(function (r) { return r.is_demo === true; });
+}
+
+// PDF 1 halaman paling ringkas (fallback jika DocumentApp tidak dapat digunakan)
+function pdfRingkas_(tajuk) {
+  const teks = String(tajuk).replace(/[^\x20-\x7E]/g, '').replace(/([\\()])/g, '\\$1');
+  const isi = 'BT /F1 28 Tf 72 700 Td (' + teks + ') Tj ET';
+  const objek = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
+    '<< /Length ' + isi.length + ' >>\nstream\n' + isi + '\nendstream',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'
+  ];
+  let pdf = '%PDF-1.4\n';
+  const ofset = [];
+  objek.forEach(function (o, i) {
+    ofset.push(pdf.length);
+    pdf += (i + 1) + ' 0 obj\n' + o + '\nendobj\n';
+  });
+  const xref = pdf.length;
+  pdf += 'xref\n0 ' + (objek.length + 1) + '\n0000000000 65535 f \n';
+  ofset.forEach(function (o) { pdf += ('0000000000' + o).slice(-10) + ' 00000 n \n'; });
+  pdf += 'trailer\n<< /Size ' + (objek.length + 1) + ' /Root 1 0 R >>\nstartxref\n' + xref + '\n%%EOF';
+  return Utilities.newBlob(pdf, 'application/pdf');
+}
+
+function failDemo_(kunci, tajuk, namaFail, folder) {
+  try {
+    const f = DriveApp.getFileById(getTetapan_(kunci));
+    if (!f.isTrashed()) return f;
+  } catch (e) { /* tiada, cipta baharu */ }
+  let blob = null;
+  try {
+    const doc = DocumentApp.create(tajuk);
+    doc.getBody().appendParagraph(tajuk);
+    doc.getBody().appendParagraph('Dokumen contoh untuk mod demo. Bukan dokumen sebenar.');
+    doc.saveAndClose();
+    const fail = DriveApp.getFileById(doc.getId());
+    blob = fail.getAs('application/pdf');
+    fail.setTrashed(true);
+  } catch (e) {
+    Logger.log('DocumentApp tidak digunakan (' + e + '), guna PDF ringkas.');
+    blob = pdfRingkas_(tajuk);
+  }
+  blob.setName(namaFail);
+  const baharu = folder.createFile(blob);
+  setTetapan_(kunci, baharu.getId());
+  return baharu;
+}
+
+function muatDemo() {
+  return denganKunci_(function () {
+    const kira = {};
+    const folder = folderDemo_();
+    const sijilFail = failDemo_('DEMO_SIJIL_FILE_ID', 'SIJIL DEMO', 'SIJIL_DEMO.pdf', folder);
+    const suratFail = failDemo_('DEMO_SURAT_FILE_ID', 'SURAT BSKK DEMO', 'SURAT_BSKK_DEMO.pdf', folder);
+    const sijilKb = Math.max(1, Math.round(sijilFail.getSize() / 1024));
+    const suratKb = Math.max(1, Math.round(suratFail.getSize() / 1024));
+    const sekarang = new Date();
+    const G1 = DEMO_PENGGUNA[0][0], G2 = DEMO_PENGGUNA[1][0];
+
+    // pengguna
+    if (!adaDemo_('pengguna')) {
+      kira.pengguna = tambahBaris_('pengguna', DEMO_PENGGUNA.map(function (p) {
+        const salt = garamBaru_();
+        return { pengguna_id: p[0], nama: p[2], username: p[1], peranan: 'Guru',
+          password_hash: hashKataLaluan_(DEMO_KATA_LALUAN, salt), salt: salt,
+          wajib_tukar_kata_laluan: false, aktif: true, last_login: '', created_at: sekarang, is_demo: true };
+      }));
+    }
+    // murid
+    const muridId = {};
+    DEMO_MURID.forEach(function (m, i) { muridId[m[0]] = 'M-demo' + p4_(i + 1); });
+    if (!adaDemo_('murid')) {
+      kira.murid = tambahBaris_('murid', DEMO_MURID.map(function (m) {
+        return { murid_id: muridId[m[0]], no_murid: m[0], nama: m[1], no_kp: '', jantina: m[2],
+          tingkatan: parseInt(m[3], 10), kelas: m[3], status: 'Aktif', created_at: sekarang, is_demo: true };
+      }));
+    }
+    // aktiviti (ganjil = guru.demo1, genap = guru.demo2)
+    const aktivitiId = {}, pencipta = {};
+    DEMO_AKTIVITI.forEach(function (a, i) {
+      aktivitiId[a[0]] = 'A-demo' + p4_(i + 1);
+      pencipta[a[0]] = (i % 2 === 0) ? G1 : G2;
+    });
+    if (!adaDemo_('aktiviti')) {
+      kira.aktiviti = tambahBaris_('aktiviti', DEMO_AKTIVITI.map(function (a) {
+        const lok = DEMO_LOKASI[a[3]];
+        return { aktiviti_id: aktivitiId[a[0]], nama_aktiviti: a[1], kategori: a[2], peringkat: a[3],
+          tarikh_mula: tarikhDari_(a[4]), tarikh_tamat: tarikhDari_(a[5]), tahun: parseInt(a[4].substr(0, 4), 10),
+          lokasi: lok[0], penganjur: lok[1], catatan: 'Data demo', created_by: pencipta[a[0]],
+          created_at: sekarang, dipadam: false, is_demo: true };
+      }));
+    }
+    // penyertaan (47)
+    const penyertaan = [];
+    Object.keys(DEMO_PENYERTAAN).forEach(function (kod) {
+      DEMO_PENYERTAAN[kod].split(' ').forEach(function (s) {
+        const p = s.split(':');
+        penyertaan.push({ kod: kod, noMurid: p[0], pencapaian: KOD_PENCAPAIAN[p[1]] });
+      });
+    });
+    penyertaan.forEach(function (p, i) { p.id = 'N-demo' + p4_(i + 1); });
+    if (!adaDemo_('penyertaan')) {
+      kira.penyertaan = tambahBaris_('penyertaan', penyertaan.map(function (p) {
+        return { penyertaan_id: p.id, aktiviti_id: aktivitiId[p.kod], murid_id: muridId[p.noMurid],
+          pencapaian: p.pencapaian, catatan: '', created_by: pencipta[p.kod], created_at: sekarang,
+          dipadam: false, is_demo: true };
+      }));
+    }
+    // sijil (42 Penyertaan + 25 Pencapaian = 67)
+    if (!adaDemo_('sijil')) {
+      const sijil = [];
+      penyertaan.forEach(function (p) {
+        if (DEMO_TANPA_SIJIL_PENYERTAAN.indexOf(p.kod) < 0) sijil.push({ p: p, jenis: 'Penyertaan' });
+        if (p.pencapaian !== 'Penyertaan sahaja' && DEMO_TANPA_SIJIL_PENCAPAIAN.indexOf(p.kod) < 0) {
+          sijil.push({ p: p, jenis: 'Pencapaian' });
+        }
+      });
+      kira.sijil = tambahBaris_('sijil', sijil.map(function (s, i) {
+        return { sijil_id: 'C-demo' + p4_(i + 1), penyertaan_id: s.p.id, jenis_sijil: s.jenis,
+          nama_fail: 'SIJIL_DEMO.pdf', drive_file_id: sijilFail.getId(), mime_type: 'application/pdf',
+          saiz_kb: sijilKb, uploaded_by: pencipta[s.p.kod], uploaded_at: sekarang, dipadam: false, is_demo: true };
+      }));
+    }
+    // surat BSKK (4)
+    if (!adaDemo_('surat_bskk')) {
+      kira.surat_bskk = tambahBaris_('surat_bskk', DEMO_SURAT_PADA.map(function (kod, i) {
+        const a = DEMO_AKTIVITI.filter(function (x) { return x[0] === kod; })[0];
+        return { surat_id: 'L-demo' + p4_(i + 1), aktiviti_id: aktivitiId[kod],
+          tajuk_surat: 'Surat Pengiktirafan BSKK - ' + a[1], no_rujukan: 'BSKK/DEMO/' + ('000' + (i + 1)).slice(-3),
+          tarikh_surat: tarikhDari_(a[4]), nama_fail: 'SURAT_BSKK_DEMO.pdf', drive_file_id: suratFail.getId(),
+          mime_type: 'application/pdf', saiz_kb: suratKb, uploaded_by: pencipta[kod], uploaded_at: sekarang,
+          dipadam: false, is_demo: true };
+      }));
+    }
+    setTetapan_('DEMO_DIMUAT', 'YA');
+    setTetapan_('DEMO_AKTIF', 'YA');
+    return kira;
+  });
+}
+
+// 0.5 Kosongkan demo dan penjagaan mingguan
+function clearDemoData(penggunaId) {
+  return denganKunci_(function () {
+    const dipadam = {};
+    ['sijil', 'surat_bskk', 'penyertaan', 'aktiviti', 'murid', 'pengguna'].forEach(function (nama) {
+      const baris = bacaJadual_(nama).filter(function (r) { return r.is_demo === true; })
+        .map(function (r) { return r._baris; });
+      dipadam[nama] = padamBaris_(nama, baris);
+    });
+    // Buang sesi milik pengguna yang sudah tiada
+    const wujud = {};
+    bacaJadual_('pengguna').forEach(function (p) { wujud[p.pengguna_id] = true; });
+    dipadam.sesi = padamBaris_('sesi', bacaJadual_('sesi')
+      .filter(function (s) { return !wujud[s.pengguna_id]; }).map(function (s) { return s._baris; }));
+    // Hantar fail dalam folder Demo ke trash
+    let fail = 0;
+    const folder = folderDemo_();
+    const it = folder.getFiles();
+    while (it.hasNext()) { it.next().setTrashed(true); fail++; }
+    dipadam.fail = fail;
+    setTetapan_('DEMO_AKTIF', 'TIDAK');
+    setTetapan_('DEMO_SIJIL_FILE_ID', '');
+    setTetapan_('DEMO_SURAT_FILE_ID', '');
+    catatAudit_(penggunaId || '', 'kosongkan_demo', 'tetapan', '', JSON.stringify(dipadam));
+    return dipadam;
+  });
+}
+
+function jagaMingguan() {
+  return denganKunci_(function () {
+    const hasil = { backup: '', sesiDibuang: 0, backupDibuang: 0 };
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    PETA_MEMO_ = {};
+    TETAPAN_MEMO_ = null;
+    const folder = folderAda_(getTetapan_('FOLDER_BACKUP_ID')) || folderPastikan_('FOLDER_BACKUP_ID',
+      folderPastikan_('FOLDER_UTAMA_ID', null, NAMA_FOLDER_UTAMA), 'Backup');
+    const nama = AWALAN_BACKUP + formatTarikh_(new Date(), 'yyyyMMdd_HHmm');
+    DriveApp.getFileById(ss.getId()).makeCopy(nama, folder);
+    hasil.backup = nama;
+    // Simpan 8 salinan terkini
+    const salinan = [];
+    const it = folder.getFiles();
+    while (it.hasNext()) {
+      const f = it.next();
+      if (f.getName().indexOf(AWALAN_BACKUP) === 0 && !f.isTrashed()) salinan.push(f);
+    }
+    salinan.sort(function (a, b) { return b.getDateCreated().getTime() - a.getDateCreated().getTime(); });
+    salinan.slice(BILANGAN_BACKUP).forEach(function (f) { f.setTrashed(true); hasil.backupDibuang++; });
+    // Bersihkan sesi tamat
+    const kini = new Date().getTime();
+    hasil.sesiDibuang = padamBaris_('sesi', bacaJadual_('sesi').filter(function (s) {
+      return !(s.expires_at instanceof Date) || s.expires_at.getTime() <= kini;
+    }).map(function (s) { return s._baris; }));
+    return hasil;
+  });
+}
+
+function pasangTriggerMingguan_() {
+  const ada = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'jagaMingguan'; });
+  if (ada) return false;
+  ScriptApp.newTrigger('jagaMingguan').timeBased().onWeekDay(ScriptApp.WeekDay.SUNDAY).atHour(2).inTimezone(TZ).create();
+  return true;
+}
+
+// 0.6 Ringkasan akhir
+function paparRingkasan_(ringkas, kataLaluanAdmin) {
+  const kiraDemo = function (nama) {
+    return bacaJadual_(nama).filter(function (r) { return r.is_demo === true; }).length;
+  };
+  const baris = [
+    'SETUP SELESAI',
+    '',
+    'Tab dicipta (' + ringkas.dicipta.length + '): ' + (ringkas.dicipta.join(', ') || '-'),
+    'Tab sedia ada (' + ringkas.sedia.length + '): ' + (ringkas.sedia.join(', ') || '-'),
+    'Data demo: ' + kiraDemo('murid') + ' murid, ' + kiraDemo('aktiviti') + ' aktiviti, ' +
+      kiraDemo('penyertaan') + ' penyertaan, ' + kiraDemo('sijil') + ' sijil, ' + kiraDemo('surat_bskk') + ' surat BSKK',
+    'URL Sheet: ' + ss_().getUrl()
+  ];
+  if (kataLaluanAdmin) {
+    baris.push('', 'AKAUN ADMIN BAHARU', 'Username: admin', 'Kata laluan: ' + kataLaluanAdmin,
+      'SALIN DAN SIMPAN SEKARANG. Kata laluan ini tidak akan dipaparkan lagi.');
+  } else {
+    baris.push('', 'Akaun admin sedia ada dikekalkan (kata laluan tidak berubah).');
+  }
+  const mesej = baris.join('\n');
+  Logger.log(mesej);
+  try {
+    SpreadsheetApp.getUi().alert('Setup Dashboard Kokurikulum', mesej, SpreadsheetApp.getUi().ButtonSet.OK);
+  } catch (e) { /* tiada UI (contoh dijalankan dari trigger) */ }
+  return { ringkas: ringkas, kataLaluanAdmin: kataLaluanAdmin, mesej: mesej };
+}
+
+// =====================================================================
+// 4. FASA 1: API, AUTH, SESI (F-01)
+// =====================================================================
+
+const LOGIN_GAGAL_MAKS = 5;          // TRD seksyen 5: 5 percubaan gagal / 15 minit
+const LOGIN_TETINGKAP_SAAT = 900;    // 15 minit (juga tempoh kunci)
+const KATA_LALUAN_MIN = 8;
+const KATA_LALUAN_MAKS = 100;
+const PERANAN_SEMUA = ['Admin', 'Guru'];
+const MESEJ_LOGIN_GAGAL = 'Username atau kata laluan tidak betul.';
+const MESEJ_DIKUNCI = 'Terlalu banyak percubaan gagal. Cuba lagi selepas 15 minit.';
+
+// Jadual action. Fasa seterusnya hanya menambah baris di sini.
+//   awam            : tiada token diperlukan (hanya login)
+//   peranan         : senarai peranan dibenarkan (disemak di server)
+//   bolehTanpaTukar : boleh dipanggil walaupun akaun masih wajib tukar kata laluan
+//   tulis           : dijalankan dalam LockService
+const ACTIONS_ = {
+  login:           { awam: true, fn: aksiLogin_ },
+  logout:          { peranan: PERANAN_SEMUA, bolehTanpaTukar: true, tulis: true, fn: aksiLogout_ },
+  me:              { peranan: PERANAN_SEMUA, bolehTanpaTukar: true, fn: aksiMe_ },
+  tukarKataLaluan: { peranan: PERANAN_SEMUA, bolehTanpaTukar: true, tulis: true, fn: aksiTukarKataLaluan_ }
+};
+
+function gagal_(kod, mesej) {
+  throw { api: true, kod: kod, mesej: mesej };
+}
+
+function doGet(e) {
+  return ContentService.createTextOutput('API aktif');
+}
+
+function doPost(e) {
+  let jawapan;
+  try {
+    jawapan = prosesPermintaan_(e);
+  } catch (err) {
+    if (err && err.api) {
+      jawapan = { ok: false, kod: err.kod, mesej: err.mesej };
+    } else {
+      Logger.log('RALAT_SERVER: ' + (err && err.stack || err));
+      jawapan = { ok: false, kod: 'RALAT_SERVER', mesej: 'Ralat dalaman. Sila cuba lagi atau hubungi admin.' };
+    }
+  }
+  return ContentService.createTextOutput(JSON.stringify(jawapan)).setMimeType(ContentService.MimeType.JSON);
+}
+
+function prosesPermintaan_(e) {
+  let req = null;
+  try { req = JSON.parse(e && e.postData && e.postData.contents); } catch (x) { req = null; }
+  if (!req || typeof req !== 'object' || Array.isArray(req)) gagal_('PERMINTAAN_TIDAK_SAH', 'Permintaan tidak sah.');
+  const action = typeof req.action === 'string' ? req.action : '';
+  if (!Object.prototype.hasOwnProperty.call(ACTIONS_, action)) gagal_('ACTION_TIDAK_DIKENALI', 'Tindakan tidak dikenali.');
+  const def = ACTIONS_[action];
+  const data = (req.data && typeof req.data === 'object' && !Array.isArray(req.data)) ? req.data : {};
+
+  let konteks = null;
+  if (!def.awam) {
+    konteks = auth_(req.token);                       // 1. token sah?
+    perlu_(konteks, def.peranan);                     // 2. role dibenarkan?
+    if (konteks.pengguna.wajib_tukar_kata_laluan && !def.bolehTanpaTukar) {
+      gagal_('WAJIB_TUKAR_KATA_LALUAN', 'Sila tukar kata laluan anda dahulu.');
+    }
+  }
+  const jalan = function () { return def.fn(data, konteks); };
+  return { ok: true, data: def.tulis ? denganKunci_(jalan) : jalan() };
+}
+
+// ---- Auth ----
+
+function cariBarisSesi_(tokenHash) {
+  const sh = tab_('sesi');
+  const lr = sh.getLastRow();
+  if (lr < 2) return 0;
+  const peta = petaLajur_(sh);
+  const hash = sh.getRange(2, peta.token_hash + 1, lr - 1, 1).getValues();
+  for (let i = 0; i < hash.length; i++) if (hash[i][0] === tokenHash) return i + 2;
+  return 0;
+}
+
+function penggunaDenganId_(id) {
+  return bacaJadual_('pengguna').filter(function (p) { return p.pengguna_id === id; })[0] || null;
+}
+
+function demoBolehLogin_(pengguna) {
+  return !pengguna.is_demo || getTetapan_('DEMO_AKTIF') === 'YA';
+}
+
+// Token sah, belum tamat, pengguna masih aktif (BSD seksyen 4.2). Pulang konteks atau lempar TIADA_SESI.
+function auth_(token) {
+  const tiada = function () { gagal_('TIADA_SESI', 'Sesi tamat, sila login semula.'); };
+  if (typeof token !== 'string' || !/^[0-9a-f]{32}$/.test(token)) tiada();
+  const tokenHash = sha256Hex_(token);
+  const baris = cariBarisSesi_(tokenHash);
+  if (!baris) tiada();
+  const sh = tab_('sesi');
+  const peta = petaLajur_(sh);
+  const nilai = sh.getRange(baris, 1, 1, sh.getLastColumn()).getValues()[0];
+  const tamat = nilai[peta.expires_at];
+  if (!(tamat instanceof Date) || tamat.getTime() <= new Date().getTime()) tiada();
+  const pengguna = penggunaDenganId_(nilai[peta.pengguna_id]);
+  if (!pengguna || !pengguna.aktif || !demoBolehLogin_(pengguna)) tiada();
+  return { pengguna: pengguna, tokenHash: tokenHash, tamat: tamat };
+}
+
+function perlu_(konteks, peranan) {
+  const senarai = Array.isArray(peranan) ? peranan : [peranan];
+  if (senarai.indexOf(konteks.pengguna.peranan) < 0) {
+    gagal_('TIADA_KEBENARAN', 'Anda tidak dibenarkan melakukan tindakan ini.');
+  }
+}
+
+// Maklumat yang dihantar ke frontend. Tidak pernah mengandungi hash, salt atau no_kp.
+function maklumatSesi_(pengguna, tamat) {
+  const o = {
+    pengguna_id: pengguna.pengguna_id, nama: pengguna.nama, username: pengguna.username,
+    peranan: pengguna.peranan, wajib_tukar_kata_laluan: pengguna.wajib_tukar_kata_laluan === true,
+    nama_sekolah: getTetapan_('NAMA_SEKOLAH'), tahun_semasa: getTetapan_('TAHUN_SEMASA'),
+    maks_saiz_mb: Number(getTetapan_('MAKS_SAIZ_MB')) || 5,
+    sesi_tamat: tamat.getTime()
+  };
+  if (pengguna.peranan === 'Admin') o.demo_aktif = getTetapan_('DEMO_AKTIF') === 'YA';
+  return o;
+}
+
+// ---- Had percubaan login (CacheService, mengikut username; username tak wujud pun dikira) ----
+
+function idHad_(username) {
+  return sha256Hex_(String(username || '').toLowerCase()).substring(0, 32);
+}
+
+function adaKunci_(idHad) {
+  return CacheService.getScriptCache().get('kunci_' + idHad) !== null;
+}
+
+// Rekod satu kegagalan. Pulang true jika kegagalan ini menyebabkan akaun dikunci.
+// Mesti dipanggil dalam denganKunci_ supaya kiraan tidak bertindih.
+function rekodGagal_(idHad) {
+  const cache = CacheService.getScriptCache();
+  const kini = new Date().getTime();
+  let rekod = null;
+  try { rekod = JSON.parse(cache.get('gagal_' + idHad)); } catch (e) { rekod = null; }
+  if (!rekod || kini - rekod.mula > LOGIN_TETINGKAP_SAAT * 1000) rekod = { n: 0, mula: kini };
+  rekod.n++;
+  const baki = Math.max(1, Math.ceil(LOGIN_TETINGKAP_SAAT - (kini - rekod.mula) / 1000));
+  cache.put('gagal_' + idHad, JSON.stringify(rekod), baki);
+  if (rekod.n >= LOGIN_GAGAL_MAKS) {
+    cache.put('kunci_' + idHad, '1', LOGIN_TETINGKAP_SAAT);
+    return true;
+  }
+  return false;
+}
+
+function kosongkanGagal_(idHad) {
+  const cache = CacheService.getScriptCache();
+  cache.remove('gagal_' + idHad);
+  cache.remove('kunci_' + idHad);
+}
+
+// ---- Action ----
+
+function aksiLogin_(data) {
+  const username = typeof data.username === 'string' ? data.username.trim().toLowerCase() : '';
+  const kata = typeof data.kata_laluan === 'string' ? data.kata_laluan : '';
+  const idHad = idHad_(username);
+  if (adaKunci_(idHad)) gagal_('DIKUNCI', MESEJ_DIKUNCI);
+
+  const bentukSah = /^[a-z0-9._]{3,30}$/.test(username) && kata.length > 0 && kata.length <= KATA_LALUAN_MAKS;
+  const pengguna = bentukSah ? bacaJadual_('pengguna').filter(function (p) { return p.username === username; })[0] : null;
+
+  // Kerja hash dibuat walaupun username tidak wujud supaya masa respons tidak mendedahkan username.
+  let sah = false;
+  if (pengguna) sah = sahkanKataLaluan_(kata, pengguna.salt, pengguna.password_hash);
+  else if (bentukSah) hashKataLaluan_(kata, 'garam-palsu-untuk-masa-tetap');
+
+  let sebab = '';
+  if (!sah) sebab = pengguna ? 'kata laluan salah' : 'username tidak sah';
+  else if (!pengguna.aktif) sebab = 'akaun tidak aktif';
+  else if (!demoBolehLogin_(pengguna)) sebab = 'akaun demo tidak aktif';
+
+  if (sebab) {
+    const dikunci = denganKunci_(function () {
+      const k = rekodGagal_(idHad);
+      catatAudit_(pengguna ? pengguna.pengguna_id : '', 'login_gagal', 'pengguna', pengguna ? pengguna.pengguna_id : '',
+        'username=' + username.substring(0, 40) + '; ' + sebab + (k ? '; dikunci 15 minit' : ''));
+      return k;
+    });
+    if (dikunci) gagal_('DIKUNCI', MESEJ_DIKUNCI);
+    gagal_('LOGIN_GAGAL', MESEJ_LOGIN_GAGAL);
+  }
+
+  const token = Utilities.getUuid().replace(/-/g, '');
+  const jam = Number(getTetapan_('SESI_JAM')) || 8;
+  const tamat = new Date(new Date().getTime() + jam * 3600 * 1000);
+  denganKunci_(function () {
+    // Baca semula dalam kunci: nombor baris boleh berubah jika ada penulisan lain sejak bacaan awal.
+    const terkini = penggunaDenganId_(pengguna.pengguna_id);
+    if (!terkini || !terkini.aktif) gagal_('LOGIN_GAGAL', MESEJ_LOGIN_GAGAL);
+    tambahBaris_('sesi', [{ token_hash: sha256Hex_(token), pengguna_id: pengguna.pengguna_id,
+      created_at: new Date(), expires_at: tamat }]);
+    kemaskiniBaris_('pengguna', terkini._baris, { last_login: new Date() });
+    catatAudit_(pengguna.pengguna_id, 'login', 'pengguna', pengguna.pengguna_id, 'username=' + username);
+  });
+  kosongkanGagal_(idHad);
+  const hasil = maklumatSesi_(pengguna, tamat);
+  hasil.token = token;
+  return hasil;
+}
+
+function aksiLogout_(data, konteks) {
+  const baris = cariBarisSesi_(konteks.tokenHash);
+  if (baris) padamBaris_('sesi', [baris]);
+  return {};
+}
+
+function aksiMe_(data, konteks) {
+  return maklumatSesi_(konteks.pengguna, konteks.tamat);
+}
+
+function aksiTukarKataLaluan_(data, konteks) {
+  const lama = typeof data.kata_lama === 'string' ? data.kata_lama : '';
+  const baru = typeof data.kata_baru === 'string' ? data.kata_baru : '';
+  const p = penggunaDenganId_(konteks.pengguna.pengguna_id);
+  const idHad = idHad_(p.username);
+  if (adaKunci_(idHad)) gagal_('DIKUNCI', MESEJ_DIKUNCI);
+  if (baru.length < KATA_LALUAN_MIN) gagal_('VALIDASI', 'Kata laluan baharu mesti sekurang-kurangnya ' + KATA_LALUAN_MIN + ' aksara.');
+  if (baru.length > KATA_LALUAN_MAKS) gagal_('VALIDASI', 'Kata laluan baharu terlalu panjang (maksimum ' + KATA_LALUAN_MAKS + ' aksara).');
+  if (baru.toLowerCase() === p.username) gagal_('VALIDASI', 'Kata laluan baharu tidak boleh sama dengan username.');
+  if (baru === lama) gagal_('VALIDASI', 'Kata laluan baharu mesti berbeza daripada kata laluan semasa.');
+  if (lama.length === 0 || lama.length > KATA_LALUAN_MAKS || !sahkanKataLaluan_(lama, p.salt, p.password_hash)) {
+    const dikunci = rekodGagal_(idHad);
+    catatAudit_(p.pengguna_id, 'login_gagal', 'pengguna', p.pengguna_id,
+      'tukar kata laluan: kata laluan semasa salah' + (dikunci ? '; dikunci 15 minit' : ''));
+    gagal_(dikunci ? 'DIKUNCI' : 'KATA_LAMA_SALAH', dikunci ? MESEJ_DIKUNCI : 'Kata laluan semasa tidak betul.');
+  }
+  const salt = garamBaru_();
+  kemaskiniBaris_('pengguna', p._baris, { password_hash: hashKataLaluan_(baru, salt), salt: salt, wajib_tukar_kata_laluan: false });
+  // Sesi lain milik pengguna ini ditamatkan; sesi semasa kekal.
+  const lain = bacaJadual_('sesi').filter(function (s) {
+    return s.pengguna_id === p.pengguna_id && s.token_hash !== konteks.tokenHash;
+  }).map(function (s) { return s._baris; });
+  padamBaris_('sesi', lain);
+  kosongkanGagal_(idHad);
+  catatAudit_(p.pengguna_id, 'tukar_katalaluan', 'pengguna', p.pengguna_id, 'kata laluan ditukar sendiri');
+  return maklumatSesi_(penggunaDenganId_(p.pengguna_id), konteks.tamat);
+}
+
+function catatAudit_(penggunaId, tindakan, objek, objekId, ringkasan) {
+  // Dipanggil dalam kunci penulisan oleh pemanggil.
+  tambahBaris_('log_audit', [{
+    log_id: id_('G'), masa: new Date(), pengguna_id: penggunaId || '', tindakan: tindakan,
+    objek: objek || '', objek_id: objekId || '', ringkasan: String(ringkasan || '').substring(0, 300)
+  }]);
+}
