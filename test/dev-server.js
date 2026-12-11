@@ -22,6 +22,12 @@ http.createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
     return res.end(indeks());
   }
+  const STATIK = { 'manifest.webmanifest': 'application/manifest+json', 'sw.js': 'text/javascript', 'favicon.ico': 'image/x-icon' };
+  const nf = url.pathname.slice(1);
+  if (req.method === 'GET' && /^[a-z0-9-]+\.(png|ico|webmanifest|js)$/.test(nf) && fs.existsSync(path.join(__dirname, '..', nf))) {
+    res.writeHead(200, { 'Content-Type': STATIK[nf] || 'image/png', 'Cache-Control': 'no-store' });
+    return res.end(fs.readFileSync(path.join(__dirname, '..', nf)));
+  }
   if (req.method === 'POST' && url.pathname === '/api') {
     let badan = '';
     req.on('data', (d) => { badan += d; });

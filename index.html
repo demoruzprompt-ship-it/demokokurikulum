@@ -9,7 +9,13 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230047C7'/%3E%3Crect x='6' y='6' width='4' height='20' fill='%23E30613'/%3E%3Crect x='14' y='12' width='12' height='3' fill='white'/%3E%3Crect x='14' y='18' width='12' height='3' fill='white'/%3E%3C/svg%3E">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="icon" href="favicon.ico" sizes="48x48">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Kokurikulum">
 <style>
 :root {
   --primary: #1D4E89; --primary-dark: #163b69; --gold: #F2A900; --bg: #F5F7FA; --surface: #FFFFFF;
@@ -215,8 +221,7 @@ h3 { font-weight: 700; }
 
 .topbar { top: 8px; left: 8px; right: 8px; border: 0; border-radius: 22px; box-shadow: var(--shadow); padding: 0 16px 0 20px; }
 .topbar .sekolah { color: var(--navy); font-weight: 800; display: flex; align-items: center; gap: 10px; }
-.topbar .sekolah::before { content: ""; width: 34px; height: 34px; flex: none; border-radius: 50%;
-  background: linear-gradient(#fff, #fff) center / 14px 3px no-repeat, linear-gradient(#fff, #fff) center / 3px 14px no-repeat, var(--merah); }
+.topbar .sekolah::before { content: ""; width: 40px; height: 40px; flex: none; background: url("logo-sekolah.png") center / contain no-repeat; }
 .sidebar { top: calc(var(--topbar-h) + 16px); bottom: 8px; left: 8px; border: 0; border-radius: 22px; box-shadow: var(--shadow); padding: 12px 8px; transform: translateX(-110%); }
 .tirai { inset: 0; top: calc(var(--topbar-h) + 12px); background: rgba(11, 20, 55, .35); }
 .nav a, .nav button { border: 0; border-radius: 999px; font-weight: 600; color: var(--navy); }
@@ -244,7 +249,7 @@ h3 { font-weight: 700; }
 .rahsia { border-radius: var(--radius); }
 .login-kad { padding: 32px; }
 .login-kad h1 { color: var(--navy); }
-.logo-mini { width: 56px; height: 56px; }
+.logo-mini { width: 96px; height: auto; margin-bottom: 12px; }
 
 @media (min-width: 1100px) {
   .hamburger, .tirai, .sidebar .pengguna-mobil { display: none !important; }
@@ -366,12 +371,7 @@ function ikon(nama) {
 }
 
 function logo() {
-  const NS = "http://www.w3.org/2000/svg", s = document.createElementNS(NS, "svg");
-  s.setAttribute("viewBox", "0 0 32 32"); s.setAttribute("class", "logo-mini"); s.setAttribute("aria-hidden", "true");
-  [{ width: 32, height: 32, rx: 16, fill: "#E30613" }, { x: 9, y: 9, width: 3, height: 14, fill: "#fff" },
-   { x: 15, y: 11, width: 9, height: 3, fill: "#fff" }, { x: 15, y: 18, width: 9, height: 3, fill: "#fff" }]
-    .forEach((a) => { const r = document.createElementNS(NS, "rect"); Object.entries(a).forEach(([k, v]) => r.setAttribute(k, v)); s.append(r); });
-  return s;
+  return h("img", { class: "logo-mini", src: "logo-sekolah.png", alt: "Logo SK Iskandar Perdana", width: 300, height: 284 });
 }
 
 function toast(mesej, jenis) {
@@ -1555,6 +1555,9 @@ function skrinTiadaKebenaran() {
 }
 
 /* ===== Mula ===== */
+if ("serviceWorker" in navigator && location.protocol === "https:") {
+  window.addEventListener("load", () => { navigator.serviceWorker.register("sw.js").catch(() => {}); });
+}
 window.addEventListener("hashchange", render);
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden && state.me && state.me.sesi_tamat && Date.now() >= state.me.sesi_tamat) tamatSesi("Sesi tamat, sila login semula.");
