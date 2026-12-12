@@ -28,6 +28,10 @@ http.createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': STATIK[nf] || 'image/png', 'Cache-Control': 'no-store' });
     return res.end(fs.readFileSync(path.join(__dirname, '..', nf)));
   }
+  if (req.method === 'GET' && url.pathname === '/vendor/exceljs.min.js') {
+    res.writeHead(200, { 'Content-Type': 'text/javascript', 'Cache-Control': 'no-store' });
+    return res.end(fs.readFileSync(path.join(__dirname, '..', 'vendor', 'exceljs.min.js')));
+  }
   if (req.method === 'POST' && url.pathname === '/api') {
     let badan = '';
     req.on('data', (d) => { badan += d; });

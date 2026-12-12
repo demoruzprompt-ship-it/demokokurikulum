@@ -927,7 +927,9 @@ const ACTIONS_ = {
   padamSurat:         { peranan: PERANAN_SEMUA, tulis: true, fn: aksiPadamSurat_ },
   // Fasa 5
   statistik:          { peranan: ['Admin'], fn: aksiStatistik_ },
-  eksportCsv:         { peranan: ['Admin'], fn: aksiEksportCsv_ }
+  eksportCsv:         { peranan: ['Admin'], fn: aksiEksportCsv_ },
+  // Fasa 7
+  dataLaporan:        { peranan: ['Admin'], fn: aksiDataLaporan_ }
 };
 
 function gagal_(kod, mesej) {
@@ -2154,4 +2156,81 @@ function aksiEksportCsv_(data, konteks) {
   }
   denganKunci_(function () { catatAudit_(konteks.pengguna.pengguna_id, 'eksport', jenis, '', ''); });
   return { nama_fail: nama, csv: binaCsv_(baris) };
+}
+
+// =====================================================================
+// 9. FASA 7: LAPORAN EXCEL (susun atur sama seperti Excel pihak sekolah)
+// =====================================================================
+// Bahagian ini hanya menyediakan DATA. Fail .xlsx dijana dalam pelayar (index.html)
+// supaya tiada kebenaran Drive tambahan diperlukan. Hanya nama dan kelas murid
+// dihantar (tiada no. KP, jantina atau data lain).
+
+const LAPORAN_PERINGKAT_ = ['Zon', 'Daerah', 'Negeri', 'Kebangsaan', 'Antarabangsa']; // peringkat Sekolah tiada dalam laporan
+const LAPORAN_PERINGKAT_MURID_ = ['Daerah', 'Negeri', 'Kebangsaan', 'Antarabangsa'];  // lajur lembaran senarai murid
+const LAPORAN_KATEGORI_ = [   // susunan lajur sama seperti Excel
+  { kunci: 'Kelab & Persatuan', tajuk: 'KELAB & PERSATUAN' },
+  { kunci: 'Sukan & Permainan', tajuk: 'SUKAN & PERMAINAN' },
+  { kunci: 'Unit Beruniform', tajuk: 'PASUKAN BADAN BERUNIFORM' }
+];
+const LAPORAN_KEDUDUKAN_ = { 'Johan': 1, 'Naib Johan': 2, 'Tempat Ketiga': 3, 'Tempat Keempat': 4, 'Tempat Kelima': 5 };
+const LAPORAN_LABEL_ = { 'Johan': 'JOHAN', 'Naib Johan': 'NAIB JOHAN', 'Tempat Ketiga': 'KETIGA',
+  'Tempat Keempat': 'KEEMPAT', 'Tempat Kelima': 'KELIMA', 'Penyertaan sahaja': 'PENYERTAAN' };
+
+// data: { tahun } (kosong = semua tahun). Hanya Admin.
+function aksiDataLaporan_(data, konteks) {
+  const tahun = /^\d{4}$/.test(teks_(data.tahun)) ? Number(teks_(data.tahun)) : 0;
+  const turutan = LAPORAN_PERINGKAT_.slice().reverse();   // Antarabangsa dahulu, Zon akhir
+  const kunciKategori = LAPORAN_KATEGORI_.map(function (k) { return k.kunci; });
+  const rekod = penglibatan_().filter(function (x) {
+    return turutan.indexOf(x.a.peringkat) >= 0 && (!tahun || x.a.tahun === tahun);
+  }).sort(function (a, b) {
+    return turutan.indexOf(a.a.peringkat) - turutan.indexOf(b.a.peringkat) ||
+      String(a.a.nama_aktiviti).localeCompare(String(b.a.nama_aktiviti)) ||
+      String(a.m.nama).localeCompare(String(b.m.nama));
+  });
+
+  const sifar = function (n) { const a = []; for (let i = 0; i < n; i++) a.push(0); return a; };
+  const pelibatan = {}, pencapaian = {};
+  LAPORAN_PERINGKAT_.forEach(function (p) {
+    pelibatan[p] = sifar(kunciKategori.length);
+    pencapaian[p] = kunciKategori.map(function () { return sifar(5); });
+  });
+
+  let luarKategori = 0, tanpaKedudukan = 0;
+  const muridPeta = {}, murid = [];
+  const senarai = rekod.map(function (x, i) {
+    const k = kunciKategori.indexOf(x.a.kategori);
+    if (k < 0) luarKategori++;
+    else {
+      pelibatan[x.a.peringkat][k]++;
+      const kedudukan = LAPORAN_KEDUDUKAN_[x.p.pencapaian];
+      if (kedudukan) pencapaian[x.a.peringkat][k][kedudukan - 1]++;
+      else if (x.p.pencapaian !== PENCAPAIAN_WAJIB) tanpaKedudukan++;
+    }
+    const lm = LAPORAN_PERINGKAT_MURID_.indexOf(x.a.peringkat);
+    if (lm >= 0) {
+      let r = muridPeta[x.m.murid_id];
+      if (!r) { r = muridPeta[x.m.murid_id] = { nama: x.m.nama, kelas: x.m.kelas, peringkat: sifar(LAPORAN_PERINGKAT_MURID_.length) }; murid.push(r); }
+      r.peringkat[lm] = 1;
+    }
+    return { bil: i + 1, program: x.a.nama_aktiviti, peringkat: x.a.peringkat, nama: x.m.nama, kelas: x.m.kelas,
+      pencapaian: LAPORAN_LABEL_[x.p.pencapaian] || String(x.p.pencapaian || '').toUpperCase() };
+  });
+
+  const tahunAda = {};
+  aktifSahaja_('aktiviti').forEach(function (a) { if (a.tahun) tahunAda[a.tahun] = true; });
+  tahunAda[getTetapan_('TAHUN_SEMASA')] = true;
+
+  denganKunci_(function () {
+    catatAudit_(konteks.pengguna.pengguna_id, 'eksport', 'laporan', '', 'tahun ' + (tahun || 'semua') + ', ' + senarai.length + ' baris');
+  });
+  return {
+    nama_sekolah: getTetapan_('NAMA_SEKOLAH'), tahun: tahun || '', dijana: formatTarikh_(new Date(), 'yyyyMMdd'),
+    peringkat: LAPORAN_PERINGKAT_, peringkat_murid: LAPORAN_PERINGKAT_MURID_,
+    kategori: LAPORAN_KATEGORI_.map(function (k) { return k.tajuk; }),
+    pelibatan: pelibatan, pencapaian: pencapaian,
+    luar_kategori: luarKategori, tanpa_kedudukan: tanpaKedudukan,
+    senarai: senarai, murid: murid,
+    senarai_tahun: Object.keys(tahunAda).filter(String).sort().reverse()
+  };
 }

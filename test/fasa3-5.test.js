@@ -228,7 +228,7 @@ ujian('log_audit merekod muat_naik, buka_fail, padam dan eksport', () => {
 console.log('\n== Fasa 6: semakan menyeluruh ==');
 ujian('SETIAP action selain login ditolak tanpa token; doGet tidak bocor data', () => {
   const semua = JSON.parse(JSON.stringify(m.run('Object.keys(ACTIONS_)'))).filter(a => a !== 'login');
-  eq(semua.length, 32);
+  eq(semua.length, 33);
   semua.forEach(a => tolak(m.api(a, { sahkan: true }), 'TIADA_SESI'));
   eq(m.run('doGet({}).getContent()'), 'API aktif');
 });
