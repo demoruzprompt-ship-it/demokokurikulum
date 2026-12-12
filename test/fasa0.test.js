@@ -113,7 +113,7 @@ ujian('senarai di-seed (21 baris) dan tetapan lengkap 13 kunci dengan nilai awal
   const s = m.jadual('senarai'); eq(s.length, 21);
   deq(s.filter(x => x.jenis === 'peringkat').sort((a, b) => a.urutan - b.urutan).map(x => x.nilai), PERINGKAT);
   const t = m.jadual('tetapan'); eq(t.length, 13);
-  eq(m.tetapan('NAMA_SEKOLAH'), 'SK ISKANDAR PERDANA'); eq(m.tetapan('SESI_JAM'), '8'); eq(m.tetapan('MAKS_SAIZ_MB'), '5');
+  eq(m.tetapan('NAMA_SEKOLAH'), 'SMK WAKANDA'); eq(m.tetapan('SESI_JAM'), '8'); eq(m.tetapan('MAKS_SAIZ_MB'), '5');
   eq(m.tetapan('VERSI_SKEMA'), '1'); eq(m.tetapan('DEMO_DIMUAT'), 'YA'); eq(m.tetapan('DEMO_AKTIF'), 'YA');
   eq(m.tetapan('TAHUN_SEMASA'), String(new Date(Date.now() + 8 * 3600e3).getUTCFullYear()));
 });

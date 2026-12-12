@@ -31,7 +31,7 @@ ujian('guru boleh listMurid, getMuridProfil, getSenarai, getTetapanAwam', () => 
   sihat(G('getMuridProfil', { murid_id: 'M-demo0001' }));
   const s = sihat(G('getSenarai'));
   eq(s.peringkat.length, 6); eq(s.semua, undefined);
-  eq(sihat(G('getTetapanAwam')).nama_sekolah, 'SK ISKANDAR PERDANA');
+  eq(sihat(G('getTetapanAwam')).nama_sekolah, 'SMK WAKANDA');
 });
 
 console.log('\n== Murid ==');
@@ -193,7 +193,7 @@ ujian('naikTarafSekolah: tambah Zon/Keempat/Kelima yang tiada, tidak sentuh data
   eq(n.jadual('senarai').length, 21);
   eq(n.jadual('murid').filter(x => x.murid_id === 'M-sebenar').length, 1);
   eq(n.jadual('murid').length, 31);
-  eq(n.run("getTetapan_('NAMA_SEKOLAH')"), 'SK ISKANDAR PERDANA');
+  eq(n.run("getTetapan_('NAMA_SEKOLAH')"), 'SMK WAKANDA');
 });
 
 console.log('\n' + lulus + ' lulus, ' + gagal + ' gagal');

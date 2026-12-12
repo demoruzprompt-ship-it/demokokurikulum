@@ -73,7 +73,7 @@ const SEED_SENARAI = [
 
 // BSD seksyen 3 (tetapan) dan 6.3. Kunci ID folder dan fail demo diisi oleh setup.
 const SEED_TETAPAN = [
-  ['NAMA_SEKOLAH', 'SK ISKANDAR PERDANA', 'Dipaparkan di bar atas'],
+  ['NAMA_SEKOLAH', 'SMK WAKANDA', 'Dipaparkan di bar atas'],
   ['TAHUN_SEMASA', '', 'Tahun lalai untuk tapisan dan statistik'],
   ['SESI_JAM', '8', 'Tempoh sesi login (jam)'],
   ['MAKS_SAIZ_MB', '5', 'Saiz maksimum satu fail muat naik (MB)'],
@@ -1593,7 +1593,7 @@ function aksiMuatDemo_(data, konteks) {
 
 /**
  * Jalankan SEKALI dari editor jika setupSystem() pernah dijalankan sebelum keperluan
- * SK Iskandar Perdana (Zon, Tempat Keempat/Kelima, Tahun 1-6). Data sebenar tidak disentuh;
+ * SMK Wakanda (Zon, Tempat Keempat/Kelima, Tahun 1-6). Data sebenar tidak disentuh;
  * data demo dimuat semula jika mod demo masih aktif. Selamat dijalankan berulang kali.
  */
 function naikTarafSekolah() {
@@ -1606,7 +1606,7 @@ function naikTarafSekolah() {
       else if (r.urutan !== x[2]) kemaskiniBaris_('senarai', r._baris, { urutan: x[2] });
     });
     tambahBaris_('senarai', tambah);
-    if (getTetapan_('NAMA_SEKOLAH') === '[Nama Sekolah]') setTetapan_('NAMA_SEKOLAH', 'SK ISKANDAR PERDANA');
+    if (getTetapan_('NAMA_SEKOLAH') === '[Nama Sekolah]') setTetapan_('NAMA_SEKOLAH', 'SMK WAKANDA');
     pasangDropdown_(ss_());
     const demoAktif = getTetapan_('DEMO_AKTIF') === 'YA';
     if (demoAktif) { clearDemoData(''); muatDemo(); }
