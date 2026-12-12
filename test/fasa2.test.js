@@ -31,7 +31,7 @@ ujian('guru boleh listMurid, getMuridProfil, getSenarai, getTetapanAwam', () => 
   sihat(G('getMuridProfil', { murid_id: 'M-demo0001' }));
   const s = sihat(G('getSenarai'));
   eq(s.peringkat.length, 6); eq(s.semua, undefined);
-  eq(sihat(G('getTetapanAwam')).nama_sekolah, 'SMK WAKANDA');
+  eq(sihat(G('getTetapanAwam')).nama_sekolah, 'SK WAKANDA');
 });
 
 console.log('\n== Murid ==');
@@ -41,15 +41,15 @@ ujian('listMurid tidak mendedahkan no_kp penuh', () => {
   eq(r.no_kp_akhir, '1234'); eq(r.no_kp, undefined);
   assert(!JSON.stringify(sihat(A('listMurid'))).includes('150101101234'));
 });
-const TAMPAL = ['Nama\tKelas', 'NUR AISYAH BINTI KAMAL\t4 Dinamik', 'muthu a/l raju\tTingkatan 5 Elit', 'Ali bin Abu\t3 Fikrah',
-  'Ali Bin Abu\t3 Fikrah', '', '\t3 Cemerlang', 'Tanpa Kelas\t', 'Murid Tingkatan\t7 Gigih'].join('\n');
+const TAMPAL = ['Nama\tKelas', 'NUR AISYAH BINTI KAMAL\t4 Dinamik', 'muthu a/l raju\tTahun 5 Elit', 'Ali bin Abu\t6 Fikrah',
+  'Ali Bin Abu\t6 Fikrah', '', '\t3 Cemerlang', 'Tanpa Kelas\t', 'Murid Tingkatan\t7 Gigih'].join('\n');
 ujian('import pratonton: kira sah/duplicate/ralat dan TIDAK menulis apa-apa', () => {
   const sebelum = m.jadual('murid').length;
   const p = sihat(A('importMurid', { teks: TAMPAL }));
   eq(p.bilanganSah, 3); eq(p.bilanganDuplikat, 1); eq(p.bilanganRalat, 3); eq(p.dimasukkan, 0);
   eq(m.jadual('murid').length, sebelum);
   deq(p.contoh.map(x => x.nama), ['Nur Aisyah binti Kamal', 'Muthu a/l Raju', 'Ali bin Abu']);
-  deq(p.contoh.map(x => x.tingkatan), [4, 5, 3]);
+  deq(p.contoh.map(x => x.tingkatan), [4, 5, 6]);
 });
 ujian('import sahkan: 3 dimasukkan, no. murid dijana unik, jantina kosong dibenarkan, is_demo = false', () => {
   eq(sihat(A('importMurid', { teks: TAMPAL, sahkan: true })).dimasukkan, 3);
@@ -74,7 +74,7 @@ ujian('import: data tanpa tajuk yang tidak dikenali dan data kosong ditolak VALI
 });
 ujian('import 1200 murid sekaligus berjaya', () => {
   const baris = ['Nama\tKelas'];
-  for (let i = 0; i < 1200; i++) baris.push('Murid Pukal ' + i + '\t' + (1 + i % 5) + ' Pukal');
+  for (let i = 0; i < 1200; i++) baris.push('Murid Pukal ' + i + '\t' + (1 + i % 6) + ' Pukal');
   eq(sihat(A('importMurid', { teks: baris.join('\n'), sahkan: true })).dimasukkan, 1200);
   assert(sihat(A('listMurid')).murid.length > 1230);
 });
@@ -193,7 +193,7 @@ ujian('naikTarafSekolah: tambah Zon/Keempat/Kelima yang tiada, tidak sentuh data
   eq(n.jadual('senarai').length, 21);
   eq(n.jadual('murid').filter(x => x.murid_id === 'M-sebenar').length, 1);
   eq(n.jadual('murid').length, 31);
-  eq(n.run("getTetapan_('NAMA_SEKOLAH')"), 'SMK WAKANDA');
+  eq(n.run("getTetapan_('NAMA_SEKOLAH')"), 'SK WAKANDA');
 });
 
 console.log('\n' + lulus + ' lulus, ' + gagal + ' gagal');

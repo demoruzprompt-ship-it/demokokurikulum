@@ -113,7 +113,7 @@ ujian('senarai di-seed (21 baris) dan tetapan lengkap 13 kunci dengan nilai awal
   const s = m.jadual('senarai'); eq(s.length, 21);
   deq(s.filter(x => x.jenis === 'peringkat').sort((a, b) => a.urutan - b.urutan).map(x => x.nilai), PERINGKAT);
   const t = m.jadual('tetapan'); eq(t.length, 13);
-  eq(m.tetapan('NAMA_SEKOLAH'), 'SMK WAKANDA'); eq(m.tetapan('SESI_JAM'), '8'); eq(m.tetapan('MAKS_SAIZ_MB'), '5');
+  eq(m.tetapan('NAMA_SEKOLAH'), 'SK WAKANDA'); eq(m.tetapan('SESI_JAM'), '8'); eq(m.tetapan('MAKS_SAIZ_MB'), '5');
   eq(m.tetapan('VERSI_SKEMA'), '1'); eq(m.tetapan('DEMO_DIMUAT'), 'YA'); eq(m.tetapan('DEMO_AKTIF'), 'YA');
   eq(m.tetapan('TAHUN_SEMASA'), String(new Date(Date.now() + 8 * 3600e3).getUTCFullYear()));
 });
@@ -212,8 +212,8 @@ ujian('dua PDF demo dalam folder Demo; baris sijil/surat merujuk fail itu; ID da
   eq(docs.length, 2); assert(docs.every(d => d._trashed));
 });
 
-ujian('sekolah menengah: Tingkatan 1-5, enam murid demo setiap tingkatan', () => {
-  deq([1, 2, 3, 4, 5].map(t => m.jadual('murid').filter(x => x.tingkatan === t).length), [6, 6, 6, 6, 6]);
+ujian('sekolah rendah: Tahun 1-6, lima murid demo setiap tahun', () => {
+  deq([1, 2, 3, 4, 5, 6].map(t => m.jadual('murid').filter(x => x.tingkatan === t).length), [5, 5, 5, 5, 5, 5]);
 });
 
 console.log('\n== Keputusan jangkaan BSD 6.5 (dikira bebas daripada data Sheet) ==');
