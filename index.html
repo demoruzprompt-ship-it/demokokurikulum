@@ -801,7 +801,7 @@ function borangMurid(m, selepasSimpan) {
   const nama = medan("m-nama", "Nama penuh", { type: "text", maxlength: 120, value: m ? m.nama : "" });
   const no = medan("m-no", "No. murid", { type: "text", maxlength: 30, value: m ? m.no_murid : "" }, "Biar kosong untuk dijana automatik.", false);
   const kelas = medan("m-kelas", "Kelas", { type: "text", maxlength: 40, value: m ? m.kelas : "", placeholder: "cth 4 Dinamik" });
-  const tahun = pilihan("m-tahun", "Tahun", [1, 2, 3, 4, 5, 6], m ? m.tingkatan : 1);
+  const tahun = pilihan("m-tahun", "Tingkatan", [1, 2, 3, 4, 5], m ? m.tingkatan : 1);
   const jantina = pilihan("m-jantina", "Jantina (pilihan)", [["", "-"], ["L", "Lelaki"], ["P", "Perempuan"]], m ? m.jantina : "");
   const status = pilihan("m-status", "Status", ["Aktif", "Tamat", "Berpindah"], m ? m.status : "Aktif");
   const ralat = h("div", { class: "kotak ralat", role: "alert", hidden: true });
@@ -841,7 +841,7 @@ function skrinUrusMurid() {
   function pratonton(p, teks) {
     const t = jadual([
       { label: "No. Murid", papar: (m) => m.no_murid || "(dijana)" }, { label: "Nama", papar: (m) => m.nama },
-      { label: "Kelas", papar: (m) => m.kelas }, { label: "Tahun", papar: (m) => m.tingkatan }, { label: "Jantina", papar: (m) => m.jantina || "-" }
+      { label: "Kelas", papar: (m) => m.kelas }, { label: "Tingkatan", papar: (m) => m.tingkatan }, { label: "Jantina", papar: (m) => m.jantina || "-" }
     ], "Tiada baris sah untuk diimport.");
     t.tetapkan(p.contoh);
     const imp = butang("Import " + p.bilanganSah + " murid", () => denganButang(imp, async () => {
@@ -863,7 +863,7 @@ function skrinUrusMurid() {
   return h("div", {},
     tajukHalaman("Urus Murid", "Import dari Excel, tambah atau edit murid.", butang("Tambah Seorang Murid", () => borangMurid(null, senarai.muat), "sekunder")),
     h("div", { class: "kad" }, h("h2", {}, "Import dari Excel"),
-      h("p", { class: "muted" }, "Dalam Excel, pilih lajur termasuk baris tajuk, tekan Salin, kemudian tampal di bawah. Wajib: Nama dan Kelas. Pilihan: No. Murid, Jantina, Tahun."),
+      h("p", { class: "muted" }, "Dalam Excel, pilih lajur termasuk baris tajuk, tekan Salin, kemudian tampal di bawah. Wajib: Nama dan Kelas. Pilihan: No. Murid, Jantina, Tingkatan."),
       h("label", { for: "tampal", class: "sr-only" }, "Data murid dari Excel"), kotak, h("div", { style: "margin-top:8px" }, semak), hasil),
     h("h2", { style: "margin-top:24px" }, "Senarai murid"), senarai.el);
 }
@@ -1128,7 +1128,7 @@ function gridCarta(s, penuh) {
       cartaTegak(c.peringkat_jantina, [{ nama: "Lelaki", nilai: (d) => d.lelaki, warna: WARNA_JANTINA.Lelaki },
         { nama: "Perempuan", nilai: (d) => d.perempuan, warna: WARNA_JANTINA.Perempuan }]), true),
     bulanan,
-    kadCarta("Penglibatan ikut tahun murid", "Jumlah murid berbanding yang terlibat.",
+    kadCarta("Penglibatan ikut tingkatan", "Jumlah murid berbanding yang terlibat.",
       cartaTegak(c.tahun_murid, [{ nama: "Jumlah murid", nilai: (d) => d.jumlah, warna: "#B7C9EE" },
         { nama: "Terlibat", nilai: (d) => d.terlibat, warna: "#0047C7" }]), true),
     menang,
@@ -1509,7 +1509,7 @@ function skrinStatistik() {
       alat.replaceChildren(
         penapis("Tahun aktiviti", [["", "Semua tahun"], ...s.senarai_tahun], tapis.tahun, set("tahun")),
         penapis("Kategori", [["", "Semua kategori"], ...l.kategori], tapis.kategori, set("kategori")),
-        penapis("Tahun murid", [["", "Semua murid (Tahun 1-6)"], ...[1, 2, 3, 4, 5, 6].map((n) => [String(n), "Tahun " + n])], tapis.tingkatan, set("tingkatan")));
+        penapis("Tingkatan", [["", "Semua murid (Tingkatan 1-5)"], ...[1, 2, 3, 4, 5].map((n) => [String(n), "Tingkatan " + n])], tapis.tingkatan, set("tingkatan")));
     }).catch((err) => toast(mesejRalat(err), "ralat"));
   }
   const eks = butang("Eksport CSV", () => eksport(eks, Object.assign({ jenis: "statistik" }, tapis)), "sekunder");

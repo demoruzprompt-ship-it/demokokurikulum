@@ -212,8 +212,8 @@ ujian('dua PDF demo dalam folder Demo; baris sijil/surat merujuk fail itu; ID da
   eq(docs.length, 2); assert(docs.every(d => d._trashed));
 });
 
-ujian('sekolah rendah: Tahun 1-6, lima murid demo setiap tahun', () => {
-  deq([1, 2, 3, 4, 5, 6].map(t => m.jadual('murid').filter(x => x.tingkatan === t).length), [5, 5, 5, 5, 5, 5]);
+ujian('sekolah menengah: Tingkatan 1-5, enam murid demo setiap tingkatan', () => {
+  deq([1, 2, 3, 4, 5].map(t => m.jadual('murid').filter(x => x.tingkatan === t).length), [6, 6, 6, 6, 6]);
 });
 
 console.log('\n== Keputusan jangkaan BSD 6.5 (dikira bebas daripada data Sheet) ==');

@@ -33,12 +33,12 @@ ujian('statistik 2026: murid unik 12/3/12/10/7/3; jumlah 47 penyertaan, 20 murid
   deq(s.jumlah, { murid: 20, penyertaan: 47, pencapaian: 26 });
   eq(s.jumlah_murid, 30); eq(s.jumlah_aktiviti, 12);
 });
-ujian('statistik: tahun tanpa data semua 0; tapis kategori dan tahun murid berfungsi', () => {
+ujian('statistik: tahun tanpa data semua 0; tapis kategori dan tingkatan berfungsi', () => {
   deq(sihat(A('statistik', { tahun: '2001' })).jumlah, { murid: 0, penyertaan: 0, pencapaian: 0 });
   const k = ['Sukan & Permainan', 'Unit Beruniform', 'Kelab & Persatuan'].map(x => sihat(A('statistik', { tahun: '2026', kategori: x })).jumlah.penyertaan);
   eq(k[0] + k[1] + k[2], 47);
   let t = 0;
-  for (let i = 1; i <= 6; i++) t += sihat(A('statistik', { tahun: '2026', tingkatan: String(i) })).jumlah.penyertaan;
+  for (let i = 1; i <= 5; i++) t += sihat(A('statistik', { tahun: '2026', tingkatan: String(i) })).jumlah.penyertaan;
   eq(t, 47);
 });
 ujian('profil D019: 5 penyertaan, tertinggi Antarabangsa, ada sijil dan surat BSKK', () => {
@@ -185,7 +185,7 @@ ujian('CSV murid: ada BOM, lajur tersusun, tiada no_kp, formula dineutralkan', (
   sihat(A('simpanMurid', { nama: 'Ujian Csv', kelas: '=HYPERLINK("x")', tingkatan: 1, no_kp: '150101101234' }));
   const c = sihat(A('eksportCsv', { jenis: 'murid' }));
   assert(c.csv.charCodeAt(0) === 0xFEFF);
-  assert(c.csv.includes('No. Murid,Nama,Tahun,Kelas,Status,Jumlah Penyertaan,Jumlah Pencapaian,Sekolah,Zon,'));
+  assert(c.csv.includes('No. Murid,Nama,Tingkatan,Kelas,Status,Jumlah Penyertaan,Jumlah Pencapaian,Sekolah,Zon,'));
   assert(c.csv.includes('"\'=HYPERLINK(""x"")"'), 'formula tidak dineutralkan');
   assert(!c.csv.includes('150101101234'));
 });

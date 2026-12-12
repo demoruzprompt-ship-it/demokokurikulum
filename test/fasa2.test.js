@@ -41,15 +41,15 @@ ujian('listMurid tidak mendedahkan no_kp penuh', () => {
   eq(r.no_kp_akhir, '1234'); eq(r.no_kp, undefined);
   assert(!JSON.stringify(sihat(A('listMurid'))).includes('150101101234'));
 });
-const TAMPAL = ['Nama\tKelas', 'NUR AISYAH BINTI KAMAL\t4 Dinamik', 'muthu a/l raju\tTahun 5 Elit', 'Ali bin Abu\t6 Fikrah',
-  'Ali Bin Abu\t6 Fikrah', '', '\t3 Cemerlang', 'Tanpa Kelas\t', 'Murid Tingkatan\t7 Gigih'].join('\n');
+const TAMPAL = ['Nama\tKelas', 'NUR AISYAH BINTI KAMAL\t4 Dinamik', 'muthu a/l raju\tTingkatan 5 Elit', 'Ali bin Abu\t3 Fikrah',
+  'Ali Bin Abu\t3 Fikrah', '', '\t3 Cemerlang', 'Tanpa Kelas\t', 'Murid Tingkatan\t7 Gigih'].join('\n');
 ujian('import pratonton: kira sah/duplicate/ralat dan TIDAK menulis apa-apa', () => {
   const sebelum = m.jadual('murid').length;
   const p = sihat(A('importMurid', { teks: TAMPAL }));
   eq(p.bilanganSah, 3); eq(p.bilanganDuplikat, 1); eq(p.bilanganRalat, 3); eq(p.dimasukkan, 0);
   eq(m.jadual('murid').length, sebelum);
   deq(p.contoh.map(x => x.nama), ['Nur Aisyah binti Kamal', 'Muthu a/l Raju', 'Ali bin Abu']);
-  deq(p.contoh.map(x => x.tingkatan), [4, 5, 6]);
+  deq(p.contoh.map(x => x.tingkatan), [4, 5, 3]);
 });
 ujian('import sahkan: 3 dimasukkan, no. murid dijana unik, jantina kosong dibenarkan, is_demo = false', () => {
   eq(sihat(A('importMurid', { teks: TAMPAL, sahkan: true })).dimasukkan, 3);
@@ -74,7 +74,7 @@ ujian('import: data tanpa tajuk yang tidak dikenali dan data kosong ditolak VALI
 });
 ujian('import 1200 murid sekaligus berjaya', () => {
   const baris = ['Nama\tKelas'];
-  for (let i = 0; i < 1200; i++) baris.push('Murid Pukal ' + i + '\t' + (1 + i % 6) + ' Pukal');
+  for (let i = 0; i < 1200; i++) baris.push('Murid Pukal ' + i + '\t' + (1 + i % 5) + ' Pukal');
   eq(sihat(A('importMurid', { teks: baris.join('\n'), sahkan: true })).dimasukkan, 1200);
   assert(sihat(A('listMurid')).murid.length > 1230);
 });
