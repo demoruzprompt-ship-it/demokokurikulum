@@ -140,6 +140,7 @@ svg.ikon { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-w
 .ringkasan { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
 .semak { display: flex; align-items: center; gap: 8px; min-height: 32px; }
 .semak input { width: 18px; height: 18px; }
+.pilih-tahun { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-bottom: 12px; }
 
 .privasi { margin-top: 16px; text-align: center; }
 
@@ -1716,30 +1717,55 @@ function skrinProfilMurid(id) {
 }
 
 /* ===== S-10 Statistik ===== */
-// s = tahun dipilih, sl = tahun sebelumnya
-function kadBanding(s, sl) {
+// Perbandingan: pengguna tanda tahun yang dikehendaki. dipilih = Set tahun, kekal apabila penapis lain berubah.
+const WARNA_TAHUN = ["#B7C9EE", "#0047C7", "#E8A100", "#1B8A6B", "#e87ba4", "#eb6834"];
+function kadBanding(senaraiTahun, tapis, dipilih) {
   const ukuran = [["Murid terlibat", (x) => x.jumlah.murid], ["Penyertaan", (x) => x.jumlah.penyertaan],
     ["Pencapaian", (x) => x.jumlah.pencapaian], ["Aktiviti", (x) => x.jumlah_aktiviti]];
   const beza = (n) => (n > 0 ? "+" + n + " \u25B2" : n < 0 ? n + " \u25BC" : "0");
-  const t = h("table", { class: "jadual" },
-    h("thead", {}, h("tr", {}, ["Perkara", String(sl.tahun), String(s.tahun), "Beza"].map((x) => h("th", { scope: "col" }, x)))),
-    h("tbody", {}, ukuran.map(([nama, f]) => h("tr", {}, h("td", { "data-label": "Perkara" }, nama),
-      h("td", { "data-label": String(sl.tahun) }, String(f(sl))), h("td", { "data-label": String(s.tahun) }, String(f(s))),
-      h("td", { "data-label": "Beza" }, beza(f(s) - f(sl)))))));
-  const data = s.peringkat.map((p, i) => ({ label: p.peringkat, lalu: sl.peringkat[i] ? sl.peringkat[i].penyertaan : 0, ini: p.penyertaan }));
-  return h("div", { class: "grid-carta" }, kadCarta("Perbandingan " + sl.tahun + " dan " + s.tahun,
-    sl.jumlah.penyertaan ? "Penyertaan setiap peringkat." : "Belum ada rekod untuk " + sl.tahun + ".",
-    h("div", {}, t, cartaTegak(data, [{ nama: String(sl.tahun), nilai: (d) => d.lalu, warna: "#B7C9EE" },
-      { nama: String(s.tahun), nilai: (d) => d.ini, warna: "#0047C7" }])), true));
+  const simpanan = {}, hasil = h("div", { "aria-live": "polite" });
+  const tahunIkutSusunan = () => senaraiTahun.filter((t) => dipilih.has(t));
+  let giliran = 0;
+
+  function lukis() {
+    const tahun = tahunIkutSusunan(), g = ++giliran;
+    if (tahun.length < 2) { hasil.replaceChildren(h("p", { class: "muted" }, "Tanda sekurang-kurangnya dua tahun.")); return; }
+    hasil.replaceChildren(h("div", { class: "memuat" }, "Memuatkan..."));
+    Promise.all(tahun.map((t) => simpanan[t] || (simpanan[t] = api("statistik", Object.assign({}, tapis, { tahun: t }))
+      .catch((err) => { delete simpanan[t]; throw err; })))).then((data) => {
+      if (g !== giliran) return;   // pilihan sudah berubah
+      const dua = data.length === 2;
+      const t = h("table", { class: "jadual" },
+        h("thead", {}, h("tr", {}, ["Perkara", ...tahun, ...(dua ? ["Beza"] : [])].map((x) => h("th", { scope: "col" }, x)))),
+        h("tbody", {}, ukuran.map(([nama, f]) => h("tr", {}, h("td", { "data-label": "Perkara" }, nama),
+          data.map((x, i) => h("td", { "data-label": tahun[i] }, String(f(x)))),
+          dua ? h("td", { "data-label": "Beza" }, beza(f(data[1]) - f(data[0]))) : null))));
+      const bar = data[0].peringkat.map((p, i) => ({ label: p.peringkat, nilai: data.map((x) => x.peringkat[i] ? x.peringkat[i].penyertaan : 0) }));
+      hasil.replaceChildren(t, h("p", { class: "caption" }, "Penyertaan setiap peringkat"),
+        cartaTegak(bar, tahun.map((nama, k) => ({ nama, nilai: (d) => d.nilai[k], warna: WARNA_TAHUN[k % WARNA_TAHUN.length] }))));
+    }).catch((err) => {
+      if (g === giliran) hasil.replaceChildren(h("div", { class: "kotak ralat", role: "alert" }, mesejRalat(err), " ", butang("Cuba lagi", lukis, "sekunder")));
+    });
+  }
+
+  const semak = senaraiTahun.map((t) => h("input", { type: "checkbox", value: t, checked: dipilih.has(t),
+    onchange: (e) => { if (e.target.checked) dipilih.add(t); else dipilih.delete(t); lukis(); } }));
+  const semua = butang("Pilih semua", () => { senaraiTahun.forEach((t) => dipilih.add(t)); semak.forEach((c) => { c.checked = true; }); lukis(); }, "sekunder kecil");
+  lukis();
+  return h("div", { class: "grid-carta" }, kadCarta("Perbandingan tahun", "Tanda tahun yang ingin dibandingkan.",
+    h("div", {}, h("div", { class: "pilih-tahun", role: "group", "aria-label": "Tahun untuk dibandingkan" },
+      senaraiTahun.map((t, i) => h("label", { class: "semak" }, semak[i], t)), semua), hasil), true));
 }
 
 function skrinStatistik() {
   const bekas = h("div", {}), alat = h("div", { class: "alat" });
   const tapis = { tahun: state.me.tahun_semasa || "", kategori: "", tahun_murid: "" };
+  const banding = new Set();
   function muat() {
-    const lalu = tapis.tahun ? String(Number(tapis.tahun) - 1) : "";
-    const ambil = () => Promise.all([api("statistik", tapis), lalu ? api("statistik", Object.assign({}, tapis, { tahun: lalu })) : null]);
-    muatKe(bekas, ambil, ([s, sl]) => {
+    muatKe(bekas, () => api("statistik", tapis), (s) => {
+      const semasa = Number(state.me.tahun_semasa) || new Date().getFullYear();
+      const senaraiTahun = susunUnik([...s.senarai_tahun.map(String), String(semasa - 1), String(semasa)]);
+      if (!banding.size) { banding.add(String(semasa - 1)); banding.add(String(semasa)); }
       if (!alat.childNodes.length) binaAlat(s);
       const t = h("table", { class: "jadual" },
         h("thead", {}, h("tr", {}, ["Peringkat", "Murid unik", "Penyertaan", "Pencapaian"].map((x) => h("th", { scope: "col" }, x)))),
@@ -1749,7 +1775,7 @@ function skrinStatistik() {
           h("tr", { class: "jumlah" }, h("td", { "data-label": "Peringkat" }, "Jumlah"),
             h("td", { "data-label": "Murid unik" }, String(s.jumlah.murid)), h("td", { "data-label": "Penyertaan" }, String(s.jumlah.penyertaan)), h("td", { "data-label": "Pencapaian" }, String(s.jumlah.pencapaian)))));
       return h("div", {},
-        kadRingkasan(s), sl ? kadBanding(s, sl) : null, gridCarta(s, true),
+        kadRingkasan(s), kadBanding(senaraiTahun, { kategori: tapis.kategori, tahun_murid: tapis.tahun_murid }, banding), gridCarta(s, true),
         h("h2", { class: "seksyen" }, "Jadual ikut peringkat"),
         t, h("p", { class: "caption" }, "Jumlah murid unik mengira setiap murid sekali sahaja, walaupun menyertai beberapa peringkat."));
     });

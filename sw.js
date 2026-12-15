@@ -1,7 +1,7 @@
 'use strict';
 // Service worker ringkas: hanya menyimpan fail statik (rangka laman dan ikon) supaya aplikasi boleh dipasang
 // dan dibuka laju. TIDAK menyimpan data murid atau jawapan API (permintaan ke Apps Script tidak disentuh).
-const VERSI = 'kokurikulum-v4';
+const VERSI = 'kokurikulum-v5';
 const FAIL = ['./', 'index.html', 'manifest.webmanifest', 'logo-sekolah.png', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', (e) => {
