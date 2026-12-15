@@ -749,45 +749,152 @@ function tajukHalaman(tajuk, ket, tindakan) {
   return h("div", { class: "tajuk-halaman baris-tajuk" }, h("div", {}, h("h1", {}, tajuk), ket ? h("p", { class: "muted" }, ket) : null), tindakan || null);
 }
 
+/* ===== Komponen murid ===== */
+const TAHUN_SENARAI = [1, 2, 3, 4, 5, 6, "PPKI"];
+const teksTahun = (t) => t === "PPKI" ? "PPKI" : "Tahun " + t;
+const labelKelas = (m) => (m.tahun === "" ? "" : m.tahun + " ") + m.kelas;
+const susunUnik = (senarai) => [...new Set(senarai)].sort((a, b) => String(a).localeCompare(String(b), "ms", { numeric: true }));
+const kpTopeng = (m) => m.no_kp_akhir ? "\u2022\u2022\u2022\u2022 " + m.no_kp_akhir : "-";
+
+// Carian nama, atau No. KP (4 digit ke atas, dicari di pelayan)
+function carianMurid(input, bilaBerubah) {
+  let q = "", padanKp = new Set(), giliran = 0, pemasa = null;
+  function cari() {
+    q = input.value.trim().toLowerCase();
+    padanKp = new Set();
+    const g = ++giliran;
+    clearTimeout(pemasa);
+    const digit = q.replace(/[\s-]/g, "");
+    if (/^\d{4,12}$/.test(digit)) pemasa = setTimeout(() => api("cariKp", { digit }).then((r) => {
+      if (g !== giliran) return;
+      padanKp = new Set(r.murid_id);
+      bilaBerubah();
+    }).catch((err) => toast(mesejRalat(err), "ralat")), 400);
+  }
+  input.addEventListener("input", () => { cari(); bilaBerubah(); });
+  cari();
+  return (m) => !q || m.nama.toLowerCase().includes(q) || padanKp.has(m.murid_id);
+}
+
+/* ===== Templat dan muat naik Excel ===== */
+const TEMPLAT = {
+  murid: { fail: "templat_murid.xlsx", helaian: "Murid",
+    lajur: [["Nama", 40], ["No. KP", 18], ["Jantina", 10, '"L,P"'], ["Tahun", 10, '"1,2,3,4,5,6,PPKI"'], ["Kelas", 18]],
+    panduan: ["Isi satu murid satu baris pada helaian Murid. Jangan ubah tajuk lajur.",
+      "No. KP: 12 digit tanpa sengkang (boleh dibiarkan kosong).", "Jantina: L atau P (boleh kosong).",
+      "Tahun: 1 hingga 6, atau PPKI.", "Kelas: nama kelas sahaja, contoh Amanah (bukan 1 Amanah)."] },
+  guru: { fail: "templat_guru.xlsx", helaian: "Guru",
+    lajur: [["Nama", 40], ["Username", 22], ["Peranan", 12, '"Guru,Admin"']],
+    panduan: ["Isi satu guru satu baris pada helaian Guru. Jangan ubah tajuk lajur.",
+      "Username: boleh dibiarkan kosong, sistem akan jana daripada nama.", "Peranan: Guru atau Admin. Kosong bermaksud Guru."] }
+};
+
+async function simpanBuku(wb, nama) {
+  const url = URL.createObjectURL(new Blob([await wb.xlsx.writeBuffer()], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+  muatTurun(url, nama);
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
+function butangTemplat(jenis) {
+  const btn = butang("Muat Turun Templat", () => denganButang(btn, async () => {
+    const t = TEMPLAT[jenis], ExcelJS = await muatExcelJS(), wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet(t.helaian, { views: [{ state: "frozen", ySplit: 1 }] });
+    ws.columns = t.lajur.map(([tajuk, lebar]) => ({ header: tajuk, width: lebar, style: { numFmt: "@" } }));
+    ws.getRow(1).font = { bold: true };
+    t.lajur.forEach(([, , senarai], i) => {
+      if (!senarai) return;
+      for (let r = 2; r <= 1501; r++) ws.getCell(r, i + 1).dataValidation = { type: "list", allowBlank: true, formulae: [senarai] };
+    });
+    const panduan = wb.addWorksheet("Panduan");
+    panduan.getColumn(1).width = 80;
+    t.panduan.forEach((x) => panduan.addRow([x]));
+    await simpanBuku(wb, t.fail);
+  }), "sekunder");
+  return btn;
+}
+
+// Baca helaian pertama fail .xlsx kepada teks berlajur tab (format yang sama dengan tampal)
+async function bacaExcel(fail) {
+  if (!/\.xlsx$/i.test(fail.name)) throw { mesej: "Sila pilih fail .xlsx (Excel)." };
+  if (fail.size > 3 * 1024 * 1024) throw { mesej: "Fail terlalu besar (maksimum 3 MB)." };
+  const ExcelJS = await muatExcelJS(), wb = new ExcelJS.Workbook();
+  try { await wb.xlsx.load(await fail.arrayBuffer()); }
+  catch (e) { throw { mesej: "Fail Excel tidak dapat dibaca." }; }
+  const ws = wb.worksheets[0];
+  if (!ws) throw { mesej: "Fail Excel kosong." };
+  let lajurKp = 0;
+  const baris = [];
+  ws.eachRow((row) => {
+    const sel = [];
+    for (let c = 1; c <= ws.columnCount; c++) {
+      const cell = row.getCell(c);
+      let v = cell.value === null || cell.value === undefined ? "" : String(cell.text);
+      // Excel membuang sifar di depan No. KP jika sel berformat nombor
+      if (c === lajurKp && typeof cell.value === "number" && /^\d{10,11}$/.test(v)) v = v.padStart(12, "0");
+      sel.push(v.replace(/[\t\r\n]+/g, " ").trim());
+    }
+    if (!baris.length) lajurKp = sel.findIndex((x) => /^(no\.? ?kp|no_kp|ic|no\.? ?ic|mykid|no mykid|kad pengenalan|no\.? kad pengenalan)$/i.test(x)) + 1;
+    if (sel.some((x) => x)) baris.push(sel.join("\t"));
+  });
+  return baris.join("\n");
+}
+
+function pilihFailExcel(bilaSedia) {
+  const input = h("input", { class: "input", type: "file", accept: ".xlsx", "aria-label": "Pilih fail Excel" });
+  input.addEventListener("change", async () => {
+    const fail = input.files[0];
+    if (!fail) return;
+    try { await bilaSedia(await bacaExcel(fail)); }
+    catch (err) { toast(mesejRalat(err), "ralat"); }
+    input.value = "";
+  });
+  return input;
+}
+
 /* ===== S-08 Senarai Murid (juga digunakan oleh S-11 dengan butang Edit) ===== */
 function senaraiMurid(bolehEdit) {
   const bekas = h("div", {});
-  const tapis = { cari: "", kelas: "", status: "Aktif", belum: false };
+  const tapis = { cari: "", tahun: "", kelas: "", status: "Aktif", belum: false };
+  let senaraiKelas = [];
   function muat() {
     muatKe(bekas, () => api("listMurid"), (d) => {
-      const kelas = [...new Set(d.murid.map((m) => m.kelas))].sort((a, b) => a.localeCompare(b, "ms", { numeric: true }));
-      const cari = h("input", { class: "input", type: "search", id: "cari-murid", placeholder: "Cari nama atau no. murid", value: tapis.cari, "aria-label": "Cari murid" });
+      senaraiKelas = susunUnik(d.murid.map((m) => m.kelas));
+      const cari = h("input", { class: "input", type: "search", id: "cari-murid", placeholder: "Cari nama atau No. KP", value: tapis.cari, "aria-label": "Cari murid" });
+      const pTahun = h("select", { class: "input", "aria-label": "Tapis tahun" }, h("option", { value: "" }, "Semua tahun"),
+        TAHUN_SENARAI.map((t) => h("option", { value: t, selected: String(t) === tapis.tahun }, teksTahun(t))));
       const pKelas = h("select", { class: "input", "aria-label": "Tapis kelas" }, h("option", { value: "" }, "Semua kelas"),
-        kelas.map((k) => h("option", { value: k, selected: k === tapis.kelas }, k)));
+        senaraiKelas.map((k) => h("option", { value: k, selected: k === tapis.kelas }, k)));
       const pStatus = h("select", { class: "input", "aria-label": "Tapis status" },
         [["", "Semua status"], ["Aktif", "Aktif"], ["Tamat", "Tamat"], ["Berpindah", "Berpindah"]]
           .map(([v, t]) => h("option", { value: v, selected: v === tapis.status }, t)));
       const lajur = [
-        { label: "No. Murid", isih: (m) => m.no_murid, papar: (m) => m.no_murid },
         { label: "Nama", isih: (m) => m.nama, papar: (m) => h("a", { href: "#/murid/" + m.murid_id }, m.nama) },
+        { label: "No. KP", papar: kpTopeng },
+        { label: "Tahun", isih: (m) => m.tahun, papar: (m) => String(m.tahun) },
         { label: "Kelas", isih: (m) => m.kelas, papar: (m) => m.kelas },
         bolehEdit ? { label: "Jantina", papar: (m) => m.jantina || "-" } : { label: "Penyertaan", isih: (m) => m.bil_penyertaan, papar: (m) => String(m.bil_penyertaan) },
         ...(bolehEdit ? [] : [{ label: "Peringkat tertinggi", isih: (m) => d.peringkat.indexOf(m.peringkat_tertinggi) + 1, papar: (m) => lencanaPeringkat(m.peringkat_tertinggi) }]),
         { label: "Status", papar: (m) => lencana(m.status, m.status === "Aktif" ? "ok" : "") }
       ];
-      if (bolehEdit) lajur.push({ label: "Tindakan", papar: (m) => butang("Edit", () => borangMurid(m, muat), "sekunder kecil", { "aria-label": "Edit " + m.nama }) });
+      if (bolehEdit) lajur.push({ label: "Tindakan", papar: (m) => butang("Edit", () => borangMurid(m, muat, senaraiKelas), "sekunder kecil", { "aria-label": "Edit " + m.nama }) });
       const t = jadual(lajur, d.murid.length ? "Tiada murid sepadan dengan carian." : "Belum ada murid.");
+      let cocok = () => true;
       function guna(kekal) {
-        tapis.cari = cari.value; tapis.kelas = pKelas.value; tapis.status = pStatus.value;
-        const q = tapis.cari.trim().toLowerCase();
-        t.tetapkan(d.murid.filter((m) => (!q || m.nama.toLowerCase().includes(q) || m.no_murid.toLowerCase().includes(q)) &&
+        tapis.cari = cari.value; tapis.tahun = pTahun.value; tapis.kelas = pKelas.value; tapis.status = pStatus.value;
+        t.tetapkan(d.murid.filter((m) => cocok(m) && (!tapis.tahun || String(m.tahun) === tapis.tahun) &&
           (!tapis.kelas || m.kelas === tapis.kelas) && (!tapis.status || m.status === tapis.status) && (!tapis.belum || m.bil_penyertaan === 0)), kekal);
       }
-      cari.addEventListener("input", () => guna());
+      cocok = carianMurid(cari, () => guna());
+      pTahun.addEventListener("change", () => guna());
       pKelas.addEventListener("change", () => guna());
       pStatus.addEventListener("change", () => guna());
       guna();
       const belum = h("label", { class: "semak" }, h("input", { type: "checkbox", checked: tapis.belum, onchange: (e) => { tapis.belum = e.target.checked; guna(); } }), "Belum pernah menyertai sahaja");
-      return h("div", {}, h("div", { class: "alat" }, cari, pKelas, pStatus), bolehEdit ? null : belum, t.el);
+      return h("div", {}, h("div", { class: "alat empat" }, cari, pTahun, pKelas, pStatus), bolehEdit ? null : belum, t.el);
     });
   }
   muat();
-  return { el: bekas, muat };
+  return { el: bekas, muat, kelas: () => senaraiKelas };
 }
 
 function skrinMurid() {
@@ -801,55 +908,66 @@ function skrinMurid() {
     senaraiMurid(false).el);
 }
 
-function borangMurid(m, selepasSimpan) {
+function borangMurid(m, selepasSimpan, senaraiKelas) {
+  const BAHARU = "+";
   const nama = medan("m-nama", "Nama penuh", { type: "text", maxlength: 120, value: m ? m.nama : "" });
-  const no = medan("m-no", "No. murid", { type: "text", maxlength: 30, value: m ? m.no_murid : "" }, "Biar kosong untuk dijana automatik.", false);
-  const kelas = medan("m-kelas", "Kelas", { type: "text", maxlength: 40, value: m ? m.kelas : "", placeholder: "cth 4 Dinamik" });
-  const tahun = pilihan("m-tahun", "Tahun", [1, 2, 3, 4, 5, 6], m ? m.tingkatan : 1);
+  const kp = medan("m-kp", "No. KP / MyKid", { type: "text", inputmode: "numeric", maxlength: 14, autocomplete: "off" },
+    m && m.no_kp_akhir ? "Tersimpan: berakhir " + m.no_kp_akhir + ". Biar kosong untuk kekalkan." : "12 digit. Digunakan untuk carian dan elak rekod berganda.", false);
+  const tahun = pilihan("m-tahun", "Tahun", TAHUN_SENARAI.map((t) => [t, teksTahun(t)]), m ? m.tahun : 1);
+  const awal = m ? m.kelas : (senaraiKelas.length ? "" : BAHARU);
+  const kelas = pilihan("m-kelas", "Kelas", [["", "Pilih kelas..."], ...senaraiKelas, [BAHARU, "+ Kelas baharu..."]], awal);
+  const kelasBaharu = medan("m-kelas-baharu", "Nama kelas baharu", { type: "text", maxlength: 40, placeholder: "cth Amanah" });
+  const tunjukBaharu = () => { kelasBaharu.el.hidden = kelas.input.value !== BAHARU; };
+  kelas.input.addEventListener("change", tunjukBaharu);
+  tunjukBaharu();
   const jantina = pilihan("m-jantina", "Jantina (pilihan)", [["", "-"], ["L", "Lelaki"], ["P", "Perempuan"]], m ? m.jantina : "");
   const status = pilihan("m-status", "Status", ["Aktif", "Tamat", "Berpindah"], m ? m.status : "Aktif");
   const ralat = h("div", { class: "kotak ralat", role: "alert", hidden: true });
   const simpanBtn = butang("Simpan", async () => {
     ralat.hidden = true; simpanBtn.disabled = true; simpanBtn.textContent = "Menghantar...";
     try {
-      await api("simpanMurid", { murid_id: m ? m.murid_id : "", nama: nama.input.value, no_murid: no.input.value, kelas: kelas.input.value,
-        tingkatan: tahun.input.value, jantina: jantina.input.value, status: status.input.value });
+      await api("simpanMurid", { murid_id: m ? m.murid_id : "", nama: nama.input.value, no_kp: kp.input.value,
+        kelas: kelas.input.value === BAHARU ? kelasBaharu.input.value : kelas.input.value,
+        tahun: tahun.input.value, jantina: jantina.input.value, status: status.input.value });
       d.close(); toast("Maklumat murid disimpan."); selepasSimpan();
     } catch (err) { ralat.textContent = mesejRalat(err); ralat.hidden = false; }
     finally { simpanBtn.disabled = false; simpanBtn.textContent = "Simpan"; }
   });
-  const d = modal(m ? "Edit Murid" : "Tambah Murid", h("div", {}, nama.el, no.el, kelas.el, tahun.el, jantina.el, status.el, ralat),
+  const d = modal(m ? "Edit Murid" : "Tambah Murid", h("div", {}, nama.el, kp.el, tahun.el, kelas.el, kelasBaharu.el, jantina.el, status.el, ralat),
     [butang("Batal", () => d.close(), "sekunder"), simpanBtn]);
+}
+
+function senaraiMasalah(tajuk, baris, jumlah) {
+  if (!jumlah) return null;
+  return h("details", { open: true }, h("summary", {}, tajuk + " (" + jumlah + ")"),
+    h("ul", {}, baris.map((x) => h("li", {}, "Baris " + x.baris + (x.nama ? " \u2013 " + x.nama : "") + ": " + x.sebab))),
+    jumlah > baris.length ? h("p", { class: "caption" }, "Hanya " + baris.length + " pertama dipaparkan.") : null);
 }
 
 /* ===== S-11 Urus Murid ===== */
 function skrinUrusMurid() {
   const senarai = senaraiMurid(true);
-  const kotak = h("textarea", { class: "input tampal", id: "tampal", rows: 8, spellcheck: "false",
-    placeholder: "Nama\tKelas\nAhmad bin Ali\t4 Dinamik\nSiti binti Abu\t5 Elit" });
+  const kotak = h("textarea", { class: "input tampal", id: "tampal", rows: 6, spellcheck: "false",
+    placeholder: "Nama\tNo. KP\tJantina\tTahun\tKelas\nAhmad bin Ali\t\tL\t4\tDinamik" });
   const hasil = h("div", { "aria-live": "polite" });
-  const semak = butang("Semak Data", () => denganButang(semak, async () => {
+  async function semakData() {
     hasil.replaceChildren();
     const teks = kotak.value;
-    const p = await api("importMurid", { teks });
+    const p = await api("importMurid", { teks }, 60000);
     hasil.replaceChildren(pratonton(p, teks));
-  }));
-  kotak.addEventListener("input", () => hasil.replaceChildren());   // data berubah: pratonton lama tidak sah
-
-  function senaraiMasalah(tajuk, baris, jumlah) {
-    if (!jumlah) return null;
-    return h("details", { open: true }, h("summary", {}, tajuk + " (" + jumlah + ")"),
-      h("ul", {}, baris.map((x) => h("li", {}, "Baris " + x.baris + (x.nama ? " \u2013 " + x.nama : "") + ": " + x.sebab))),
-      jumlah > baris.length ? h("p", { class: "caption" }, "Hanya " + baris.length + " pertama dipaparkan.") : null);
   }
+  const semak = butang("Semak Data", () => denganButang(semak, semakData));
+  kotak.addEventListener("input", () => hasil.replaceChildren());   // data berubah: pratonton lama tidak sah
+  const fail = pilihFailExcel(async (teks) => { kotak.value = teks; await semakData(); });
+
   function pratonton(p, teks) {
     const t = jadual([
-      { label: "No. Murid", papar: (m) => m.no_murid || "(dijana)" }, { label: "Nama", papar: (m) => m.nama },
-      { label: "Kelas", papar: (m) => m.kelas }, { label: "Tahun", papar: (m) => m.tingkatan }, { label: "Jantina", papar: (m) => m.jantina || "-" }
+      { label: "Nama", papar: (m) => m.nama }, { label: "No. KP", papar: kpTopeng },
+      { label: "Tahun", papar: (m) => String(m.tahun) }, { label: "Kelas", papar: (m) => m.kelas }, { label: "Jantina", papar: (m) => m.jantina || "-" }
     ], "Tiada baris sah untuk diimport.");
     t.tetapkan(p.contoh);
     const imp = butang("Import " + p.bilanganSah + " murid", () => denganButang(imp, async () => {
-      const r = await api("importMurid", { teks, sahkan: true });
+      const r = await api("importMurid", { teks, sahkan: true }, 120000);
       kotak.value = "";
       hasil.replaceChildren(h("div", { class: "kotak info", role: "status" },
         r.dimasukkan + " murid diimport. " + r.bilanganDuplikat + " duplicate dan " + r.bilanganRalat + " baris ralat tidak dimasukkan."),
@@ -865,10 +983,15 @@ function skrinUrusMurid() {
   }
 
   return h("div", {},
-    tajukHalaman("Urus Murid", "Import dari Excel, tambah atau edit murid.", butang("Tambah Seorang Murid", () => borangMurid(null, senarai.muat), "sekunder")),
+    tajukHalaman("Urus Murid", "Import dari Excel, tambah atau edit murid.", butang("Tambah Seorang Murid", () => borangMurid(null, senarai.muat, senarai.kelas()), "sekunder")),
     h("div", { class: "kad" }, h("h2", {}, "Import dari Excel"),
-      h("p", { class: "muted" }, "Dalam Excel, pilih lajur termasuk baris tajuk, tekan Salin, kemudian tampal di bawah. Wajib: Nama dan Kelas. Pilihan: No. Murid, Jantina, Tahun."),
-      h("label", { for: "tampal", class: "sr-only" }, "Data murid dari Excel"), kotak, h("div", { style: "margin-top:8px" }, semak), hasil),
+      h("p", { class: "muted" }, "1. Muat turun templat dan isi. 2. Pilih fail yang sudah diisi. 3. Semak, kemudian tekan Import."),
+      h("div", { class: "tindakan" }, butangTemplat("murid")),
+      h("div", { class: "medan", style: "max-width:420px;margin-top:12px" }, fail),
+      h("details", {}, h("summary", {}, "Atau tampal terus dari Excel"),
+        h("p", { class: "caption" }, "Salin lajur termasuk baris tajuk. Wajib: Nama, Tahun, Kelas."),
+        h("label", { for: "tampal", class: "sr-only" }, "Data murid dari Excel"), kotak, h("div", { style: "margin-top:8px" }, semak)),
+      hasil),
     h("h2", { style: "margin-top:24px" }, "Senarai murid"), senarai.el);
 }
 
@@ -918,7 +1041,78 @@ function skrinUrusGuru() {
   // Modal pengesahan ditutup dahulu, kemudian kata laluan dipaparkan di atas
   function paparKataLaluanSelepas(r) { setTimeout(() => paparKataLaluan(r.username, r.kata_laluan_sementara), 0); }
   muat();
-  return h("div", {}, tajukHalaman("Urus Guru", "Akaun guru dan admin.", butang("Tambah Pengguna", () => borangPengguna(null, muat))), bekas);
+  return h("div", {}, tajukHalaman("Urus Guru", "Akaun guru dan admin.", butang("Tambah Pengguna", () => borangPengguna(null, muat))),
+    kadGuruPukal(muat), h("h2", { class: "seksyen" }, "Senarai pengguna"), bekas);
+}
+
+function kadGuruPukal(selepas) {
+  const kotak = h("textarea", { class: "input tampal", id: "tampal-guru", rows: 6, spellcheck: "false",
+    placeholder: "Nama\tUsername\tPeranan\nAminah binti Ali\t\tGuru" });
+  const hasil = h("div", { "aria-live": "polite" });
+  async function semakData() {
+    hasil.replaceChildren();
+    hasil.replaceChildren(pratonton(await api("importPengguna", { teks: kotak.value }, 60000)));
+  }
+  const semak = butang("Semak Data", () => denganButang(semak, semakData));
+  kotak.addEventListener("input", () => hasil.replaceChildren());
+  const fail = pilihFailExcel(async (teks) => { kotak.value = teks; await semakData(); });
+
+  async function cipta(senarai, kemajuan) {
+    const akaun = [], SEKALI = 15;
+    try {
+      for (let i = 0; i < senarai.length; i += SEKALI) {
+        kemajuan.textContent = "Mencipta akaun " + (i + 1) + " hingga " + Math.min(i + SEKALI, senarai.length) + " daripada " + senarai.length + "...";
+        const teks = ["Nama\tUsername\tPeranan", ...senarai.slice(i, i + SEKALI).map((g) => [g.nama, g.username, g.peranan].join("\t"))].join("\n");
+        const r = await api("importPengguna", { teks, sahkan: true }, 120000);
+        akaun.push(...r.akaun);
+      }
+    } catch (err) {
+      toast("Terhenti: " + mesejRalat(err) + " Akaun yang sempat dicipta dipaparkan.", "ralat");
+    }
+    kemajuan.textContent = "";
+    kotak.value = ""; hasil.replaceChildren(); selepas();
+    if (akaun.length) paparAkaunPukal(akaun);
+  }
+
+  function pratonton(p) {
+    const t = jadual([
+      { label: "Nama", papar: (g) => g.nama }, { label: "Username", papar: (g) => g.username }, { label: "Peranan", papar: (g) => g.peranan }
+    ], "Tiada baris sah.");
+    t.tetapkan(p.sah);
+    const kemajuan = h("p", { class: "caption", role: "status" });
+    const imp = butang("Cipta " + p.sah.length + " akaun", () => denganButang(imp, () => cipta(p.sah, kemajuan)));
+    return h("div", { class: "pratonton" },
+      h("div", { class: "ringkasan" }, lencana(p.sah.length + " sah", "ok"), lencana(p.duplikat.length + " duplicate", p.duplikat.length ? "amaran" : ""),
+        lencana(p.ralat.length + " ralat", p.ralat.length ? "bahaya" : "")),
+      senaraiMasalah("Duplicate", p.duplikat, p.duplikat.length), senaraiMasalah("Ralat", p.ralat, p.ralat.length),
+      p.sah.length ? [t.el, imp, kemajuan] : null);
+  }
+
+  return h("div", { class: "kad" }, h("h2", {}, "Tambah ramai guru sekali gus"),
+    h("p", { class: "muted" }, "Muat turun templat, isi nama guru, pilih fail itu, kemudian tekan Cipta. Kata laluan sementara dijana untuk setiap guru."),
+    h("div", { class: "tindakan" }, butangTemplat("guru")),
+    h("div", { class: "medan", style: "max-width:420px;margin-top:12px" }, fail),
+    h("details", {}, h("summary", {}, "Atau tampal senarai nama"),
+      h("label", { for: "tampal-guru", class: "sr-only" }, "Data guru"), kotak, h("div", { style: "margin-top:8px" }, semak)),
+    hasil);
+}
+
+function paparAkaunPukal(akaun) {
+  const t = jadual([
+    { label: "Nama", papar: (a) => a.nama }, { label: "Username", papar: (a) => a.username }, { label: "Kata laluan", papar: (a) => a.kata_laluan_sementara }
+  ], "");
+  t.tetapkan(akaun);
+  const turun = butang("Muat Turun Senarai (Excel)", () => denganButang(turun, async () => {
+    const ExcelJS = await muatExcelJS(), wb = new ExcelJS.Workbook(), ws = wb.addWorksheet("Akaun");
+    ws.columns = [["Nama", 40], ["Username", 24], ["Peranan", 10], ["Kata laluan sementara", 24]].map(([header, width]) => ({ header, width, style: { numFmt: "@" } }));
+    ws.getRow(1).font = { bold: true };
+    akaun.forEach((a) => ws.addRow([a.nama, a.username, a.peranan, a.kata_laluan_sementara]));
+    await simpanBuku(wb, "akaun_guru.xlsx");
+  }));
+  const d = modal(akaun.length + " akaun dicipta", h("div", {},
+    h("p", { class: "kotak info" }, "Kata laluan hanya dipaparkan sekali. Muat turun senarai ini sebelum tutup, edarkan secara peribadi, kemudian padam fail itu."),
+    t.el), [turun, butang("Selesai", () => d.close(), "sekunder")]);
+  d.addEventListener("cancel", (e) => e.preventDefault());   // elak tertutup dengan Esc
 }
 
 function borangPengguna(p, selepasSimpan) {
@@ -941,20 +1135,52 @@ function borangPengguna(p, selepasSimpan) {
     [butang("Batal", () => d.close(), "sekunder"), simpanBtn]);
 }
 
+/* ===== Naik Tahun ===== */
+function kadNaikTahun() {
+  const btn = butang("Semak Naik Tahun", () => denganButang(btn, async () => {
+    const p = await api("naikTahun", {});
+    if (!p.boleh) { toast("Naik Tahun sudah dibuat pada " + tarikhPapar(p.terakhir) + ".", "ralat"); return; }
+    const kini = new Date(), baharu = p.tahun_semasa + 1;
+    const tukar = h("input", { type: "checkbox", checked: p.tahun_semasa < kini.getFullYear() || (p.tahun_semasa === kini.getFullYear() && kini.getMonth() >= 10) });
+    const taip = medan("nt-sah", "Taip NAIK untuk sahkan", { type: "text", maxlength: 4, autocomplete: "off" });
+    const ya = butang("Naikkan Semua", () => denganButang(ya, async () => {
+      const r = await api("naikTahun", { sahkan: true, tukar_tahun_semasa: tukar.checked }, 60000);
+      state.me.tahun_semasa = String(r.tahun_semasa);
+      d.close(); toast(r.dinaikkan + " murid naik tahun, " + r.tamat + " murid Tahun 6 ditandakan Tamat."); render();
+    }).then(kemas), "bahaya");
+    function kemas() { ya.disabled = taip.input.value.trim().toUpperCase() !== "NAIK"; }
+    taip.input.addEventListener("input", kemas);
+    const d = modal("Naik Tahun", h("div", {},
+      h("ul", {}, p.ringkas.map((x) => h("li", {}, teksTahun(x.tahun) + " \u2192 " +
+        (x.tahun === "PPKI" ? "kekal PPKI" : x.tahun === 6 ? "Tamat" : "Tahun " + (x.tahun + 1)) + ": " + x.bilangan + " murid"))),
+      h("p", { class: "kotak info" }, "Muat turun Laporan Excel dahulu. Tindakan ini tidak boleh dibatalkan dengan satu butang. Nama kelas kekal, dan rekod penyertaan lama kekal dengan kelas asal."),
+      h("label", { class: "semak" }, tukar, "Tukar juga Tahun semasa kepada " + baharu), taip.el),
+      [butang("Batal", () => d.close(), "sekunder"), ya]);
+    kemas();
+  }), "sekunder");
+  return h("div", { class: "kad" }, h("h2", {}, "Naik Tahun"),
+    h("p", { class: "muted" }, "Buat sekali setiap tahun: Tahun 1-5 naik satu tahun, Tahun 6 ditandakan Tamat, PPKI kekal."), btn);
+}
+
 /* ===== S-13 Tetapan & Demo ===== */
 function skrinTetapan() {
   const sekolah = h("div", {}), pilihanSenarai = h("div", {});
 
   muatKe(sekolah, () => api("getTetapanAwam"), (t) => {
     const nama = medan("t-nama", "Nama sekolah", { type: "text", maxlength: 120, value: t.nama_sekolah });
-    const tahun = medan("t-tahun", "Tahun semasa", { type: "text", inputmode: "numeric", maxlength: 4, value: t.tahun_semasa });
+    const LAIN = "+", kini = new Date().getFullYear();
+    const senaraiTahun = susunUnik([t.tahun_semasa, ...[-3, -2, -1, 0, 1, 2, 3].map((n) => String(kini + n))].filter(Boolean));
+    const tahun = pilihan("t-tahun", "Tahun semasa", [...senaraiTahun, [LAIN, "Lain-lain..."]], t.tahun_semasa);
+    const tahunLain = medan("t-tahun-lain", "Taip tahun", { type: "text", inputmode: "numeric", maxlength: 4 });
+    tahunLain.el.hidden = true;
+    tahun.input.addEventListener("change", () => { tahunLain.el.hidden = tahun.input.value !== LAIN; });
     const btn = butang("Simpan Maklumat", () => denganButang(btn, async () => {
-      const r = await api("simpanTetapan", { nama_sekolah: nama.input.value, tahun_semasa: tahun.input.value });
+      const r = await api("simpanTetapan", { nama_sekolah: nama.input.value, tahun_semasa: tahun.input.value === LAIN ? tahunLain.input.value : tahun.input.value });
       state.me.nama_sekolah = r.nama_sekolah; state.me.tahun_semasa = r.tahun_semasa;
       toast("Maklumat sekolah disimpan.");
       render();
     }));
-    return h("div", {}, nama.el, tahun.el, btn);
+    return h("div", {}, nama.el, tahun.el, tahunLain.el, btn);
   });
 
   function binaSenarai(d) {
@@ -998,6 +1224,7 @@ function skrinTetapan() {
 
   return h("div", {}, tajukHalaman("Tetapan & Demo"),
     h("div", { class: "kad", style: "max-width:560px" }, h("h2", {}, "Maklumat sekolah"), sekolah),
+    h("div", { style: "margin-top:24px;max-width:560px" }, kadNaikTahun()),
     h("h2", { style: "margin-top:24px" }, "Pilihan dropdown"),
     h("p", { class: "muted" }, "Buang tanda untuk sembunyikan pilihan daripada borang baharu. Rekod lama tidak berubah."),
     pilihanSenarai, h("div", { style: "margin-top:24px" }, demo));
@@ -1401,7 +1628,7 @@ function skrinTambahMurid(id) {
     const calon = lm.murid.filter((m) => m.status === "Aktif" && !sudah.has(m.murid_id));
     const dipilih = new Set();
     const HAD = 60;
-    let q = "", kelas = "";
+    let kelas = "";
     const senaraiEl = h("div", { class: "kad pilih-senarai" }), kira = h("p", { class: "caption", "aria-live": "polite" });
     const simpanBtn = butang("Simpan", () => denganButang(simpanBtn, async () => {
       const r = await api("tambahPenyertaan", { aktiviti_id: id, murid_ids: [...dipilih], pencapaian: pen.input.value }, 60000);
@@ -1412,17 +1639,18 @@ function skrinTambahMurid(id) {
       simpanBtn.textContent = "Simpan (" + dipilih.size + " murid)";
       simpanBtn.disabled = dipilih.size === 0;
     }
-    const tapis = () => calon.filter((m) => (!q || m.nama.toLowerCase().includes(q) || m.no_murid.toLowerCase().includes(q)) && (!kelas || m.kelas === kelas));
+    let cocok = () => true;
+    const tapis = () => calon.filter((m) => cocok(m) && (!kelas || labelKelas(m) === kelas));
     function lukis() {
       const s = tapis();
       senaraiEl.replaceChildren(...(s.length ? s.slice(0, HAD).map((m) => h("label", { class: "semak" },
         h("input", { type: "checkbox", checked: dipilih.has(m.murid_id), onchange: (e) => { if (e.target.checked) dipilih.add(m.murid_id); else dipilih.delete(m.murid_id); kemas(); } }),
-        h("span", {}, m.nama, h("span", { class: "caption" }, " • " + m.kelas)))) : [h("p", { class: "muted" }, "Tiada murid sepadan.")]));
+        h("span", {}, m.nama, h("span", { class: "caption" }, " • " + labelKelas(m) + (m.no_kp_akhir ? " • KP " + kpTopeng(m) : ""))))) : [h("p", { class: "muted" }, "Tiada murid sepadan.")]));
       kira.textContent = s.length > HAD ? "Menunjukkan " + HAD + " daripada " + s.length + ". Tapis kelas atau cari nama." : s.length + " murid.";
     }
-    const cari = h("input", { class: "input", type: "search", placeholder: "Cari nama atau no. murid", "aria-label": "Cari murid" });
-    cari.addEventListener("input", () => { q = cari.value.trim().toLowerCase(); lukis(); });
-    const kelasSemua = [...new Set(calon.map((m) => m.kelas))].sort((a, b) => a.localeCompare(b, "ms", { numeric: true }));
+    const cari = h("input", { class: "input", type: "search", placeholder: "Cari nama atau No. KP", "aria-label": "Cari murid" });
+    cocok = carianMurid(cari, () => lukis());
+    const kelasSemua = susunUnik(calon.map(labelKelas));
     const pKelas = penapis("Tapis kelas", [["", "Semua kelas"], ...kelasSemua], "", (v) => { kelas = v; lukis(); });
     const pen = pilihan("t-pencapaian", "Pencapaian untuk murid dipilih", senarai.pencapaian, PENCAPAIAN_ASAS);
     lukis(); kemas();
@@ -1475,7 +1703,7 @@ function skrinProfilMurid(id) {
     t.tetapkan(d.penyertaan);
     return h("div", {},
       h("div", { class: "tajuk-halaman baris-tajuk" }, h("div", {}, h("h1", {}, m.nama),
-        h("p", { class: "muted" }, m.no_murid + " \u2022 " + m.kelas + " \u2022 ", lencana(m.status, m.status === "Aktif" ? "ok" : ""))),
+        h("p", { class: "muted" }, teksTahun(m.tahun) + " \u2022 " + m.kelas + (m.no_kp_akhir ? " \u2022 KP " + kpTopeng(m) : "") + " \u2022 ", lencana(m.status, m.status === "Aktif" ? "ok" : ""))),
         m.status === "Aktif" ? butang("Tambah Penyertaan", () => modalTambahPenyertaan(m, new Set(d.penyertaan.map((x) => x.aktiviti_id)), muat)) : null),
       h("div", { class: "grid-nombor" }, kadNombor(d.jumlah, "Jumlah penyertaan"),
         h("div", { class: "kad nombor" }, h("div", { class: "besar-teks" }, lencanaPeringkat(d.peringkat_tertinggi)), h("div", { class: "caption" }, "Peringkat tertinggi"))),
@@ -1488,11 +1716,30 @@ function skrinProfilMurid(id) {
 }
 
 /* ===== S-10 Statistik ===== */
+// s = tahun dipilih, sl = tahun sebelumnya
+function kadBanding(s, sl) {
+  const ukuran = [["Murid terlibat", (x) => x.jumlah.murid], ["Penyertaan", (x) => x.jumlah.penyertaan],
+    ["Pencapaian", (x) => x.jumlah.pencapaian], ["Aktiviti", (x) => x.jumlah_aktiviti]];
+  const beza = (n) => (n > 0 ? "+" + n + " \u25B2" : n < 0 ? n + " \u25BC" : "0");
+  const t = h("table", { class: "jadual" },
+    h("thead", {}, h("tr", {}, ["Perkara", String(sl.tahun), String(s.tahun), "Beza"].map((x) => h("th", { scope: "col" }, x)))),
+    h("tbody", {}, ukuran.map(([nama, f]) => h("tr", {}, h("td", { "data-label": "Perkara" }, nama),
+      h("td", { "data-label": String(sl.tahun) }, String(f(sl))), h("td", { "data-label": String(s.tahun) }, String(f(s))),
+      h("td", { "data-label": "Beza" }, beza(f(s) - f(sl)))))));
+  const data = s.peringkat.map((p, i) => ({ label: p.peringkat, lalu: sl.peringkat[i] ? sl.peringkat[i].penyertaan : 0, ini: p.penyertaan }));
+  return h("div", { class: "grid-carta" }, kadCarta("Perbandingan " + sl.tahun + " dan " + s.tahun,
+    sl.jumlah.penyertaan ? "Penyertaan setiap peringkat." : "Belum ada rekod untuk " + sl.tahun + ".",
+    h("div", {}, t, cartaTegak(data, [{ nama: String(sl.tahun), nilai: (d) => d.lalu, warna: "#B7C9EE" },
+      { nama: String(s.tahun), nilai: (d) => d.ini, warna: "#0047C7" }])), true));
+}
+
 function skrinStatistik() {
   const bekas = h("div", {}), alat = h("div", { class: "alat" });
-  const tapis = { tahun: state.me.tahun_semasa || "", kategori: "", tingkatan: "" };
+  const tapis = { tahun: state.me.tahun_semasa || "", kategori: "", tahun_murid: "" };
   function muat() {
-    muatKe(bekas, () => api("statistik", tapis), (s) => {
+    const lalu = tapis.tahun ? String(Number(tapis.tahun) - 1) : "";
+    const ambil = () => Promise.all([api("statistik", tapis), lalu ? api("statistik", Object.assign({}, tapis, { tahun: lalu })) : null]);
+    muatKe(bekas, ambil, ([s, sl]) => {
       if (!alat.childNodes.length) binaAlat(s);
       const t = h("table", { class: "jadual" },
         h("thead", {}, h("tr", {}, ["Peringkat", "Murid unik", "Penyertaan", "Pencapaian"].map((x) => h("th", { scope: "col" }, x)))),
@@ -1502,7 +1749,7 @@ function skrinStatistik() {
           h("tr", { class: "jumlah" }, h("td", { "data-label": "Peringkat" }, "Jumlah"),
             h("td", { "data-label": "Murid unik" }, String(s.jumlah.murid)), h("td", { "data-label": "Penyertaan" }, String(s.jumlah.penyertaan)), h("td", { "data-label": "Pencapaian" }, String(s.jumlah.pencapaian)))));
       return h("div", {},
-        kadRingkasan(s), gridCarta(s, true),
+        kadRingkasan(s), sl ? kadBanding(s, sl) : null, gridCarta(s, true),
         h("h2", { class: "seksyen" }, "Jadual ikut peringkat"),
         t, h("p", { class: "caption" }, "Jumlah murid unik mengira setiap murid sekali sahaja, walaupun menyertai beberapa peringkat."));
     });
@@ -1513,7 +1760,7 @@ function skrinStatistik() {
       alat.replaceChildren(
         penapis("Tahun aktiviti", [["", "Semua tahun"], ...s.senarai_tahun], tapis.tahun, set("tahun")),
         penapis("Kategori", [["", "Semua kategori"], ...l.kategori], tapis.kategori, set("kategori")),
-        penapis("Tahun murid", [["", "Semua murid (Tahun 1-6)"], ...[1, 2, 3, 4, 5, 6].map((n) => [String(n), "Tahun " + n])], tapis.tingkatan, set("tingkatan")));
+        penapis("Tahun murid", [["", "Semua murid"], ...TAHUN_SENARAI.map((n) => [String(n), teksTahun(n)])], tapis.tahun_murid, set("tahun_murid")));
     }).catch((err) => toast(mesejRalat(err), "ralat"));
   }
   const eks = butang("Eksport CSV", () => eksport(eks, Object.assign({ jenis: "statistik" }, tapis)), "sekunder");

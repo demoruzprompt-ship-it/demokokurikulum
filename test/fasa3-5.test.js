@@ -38,7 +38,7 @@ ujian('statistik: tahun tanpa data semua 0; tapis kategori dan tahun murid berfu
   const k = ['Sukan & Permainan', 'Unit Beruniform', 'Kelab & Persatuan'].map(x => sihat(A('statistik', { tahun: '2026', kategori: x })).jumlah.penyertaan);
   eq(k[0] + k[1] + k[2], 47);
   let t = 0;
-  for (let i = 1; i <= 6; i++) t += sihat(A('statistik', { tahun: '2026', tingkatan: String(i) })).jumlah.penyertaan;
+  for (let i = 1; i <= 6; i++) t += sihat(A('statistik', { tahun: '2026', tahun_murid: String(i) })).jumlah.penyertaan;
   eq(t, 47);
 });
 ujian('profil D019: 5 penyertaan, tertinggi Antarabangsa, ada sijil dan surat BSKK', () => {
@@ -49,7 +49,7 @@ ujian('profil D019: 5 penyertaan, tertinggi Antarabangsa, ada sijil dan surat BS
 });
 ujian('listMurid: D001 4 penyertaan (Kebangsaan); 10 murid belum pernah menyertai', () => {
   const l = sihat(G1('listMurid')).murid;
-  const d1 = l.filter(x => x.no_murid === 'D001')[0];
+  const d1 = l.filter(x => x.murid_id === 'M-demo0001')[0];
   eq(d1.bil_penyertaan, 4); eq(d1.peringkat_tertinggi, 'Kebangsaan');
   eq(l.filter(x => x.bil_penyertaan === 0).length, 10);
 });
@@ -182,10 +182,10 @@ ujian('guru ditolak statistik dan eksportCsv', () => {
   tolak(G1('eksportCsv', { jenis: 'murid' }), 'TIADA_KEBENARAN');
 });
 ujian('CSV murid: ada BOM, lajur tersusun, tiada no_kp, formula dineutralkan', () => {
-  sihat(A('simpanMurid', { nama: 'Ujian Csv', kelas: '=HYPERLINK("x")', tingkatan: 1, no_kp: '150101101234' }));
+  sihat(A('simpanMurid', { nama: 'Ujian Csv', kelas: '=HYPERLINK("x")', tahun: 1, no_kp: '150101101234' }));
   const c = sihat(A('eksportCsv', { jenis: 'murid' }));
   assert(c.csv.charCodeAt(0) === 0xFEFF);
-  assert(c.csv.includes('No. Murid,Nama,Tahun,Kelas,Status,Jumlah Penyertaan,Jumlah Pencapaian,Sekolah,Zon,'));
+  assert(c.csv.includes('Nama,Tahun,Kelas,Status,Jumlah Penyertaan,Jumlah Pencapaian,Sekolah,Zon,'));
   assert(c.csv.includes('"\'=HYPERLINK(""x"")"'), 'formula tidak dineutralkan');
   assert(!c.csv.includes('150101101234'));
 });
@@ -196,7 +196,7 @@ ujian('CSV statistik ada baris Jumlah; jenis rekaan ditolak', () => {
 
 console.log('\n== Data sebenar vs demo ==');
 ujian('akaun demo TIDAK nampak data sebenar; guru sebenar nampak', () => {
-  const murid = sihat(A('simpanMurid', { nama: 'Rahsia Sebenar', kelas: '2 A', tingkatan: 2 })).murid.murid_id;
+  const murid = sihat(A('simpanMurid', { nama: 'Rahsia Sebenar', kelas: 'A', tahun: 2 })).murid.murid_id;
   const akt2 = sihat(A('simpanAktiviti', Object.assign({}, BORANG, { nama_aktiviti: 'Aktiviti Rahsia' }))).aktiviti_id;
   sihat(A('tambahPenyertaan', { aktiviti_id: akt2, murid_ids: [murid] }));
   const demo = JSON.stringify([sihat(G1('listMurid')), sihat(G1('listAktiviti'))]);
@@ -212,7 +212,7 @@ ujian('akaun demo TIDAK nampak data sebenar; guru sebenar nampak', () => {
 });
 ujian('kosongkanDemo selepas percubaan guru demo: semua rekod percubaan hilang, rekod admin kekal', () => {
   const baru = sihat(A('simpanAktiviti', Object.assign({}, BORANG, { nama_aktiviti: 'Aktiviti Sebenar' }))).aktiviti_id;
-  const murid = sihat(A('simpanMurid', { nama: 'Murid Sebenar', kelas: '1 A', tingkatan: 1 })).murid.murid_id;
+  const murid = sihat(A('simpanMurid', { nama: 'Murid Sebenar', kelas: 'A', tahun: 1 })).murid.murid_id;
   sihat(A('tambahPenyertaan', { aktiviti_id: baru, murid_ids: [murid] }));
   sihat(G1('simpanAktiviti', Object.assign({}, BORANG, { nama_aktiviti: 'Percubaan Guru Demo' })));
   sihat(A('kosongkanDemo', { sahkan: true }));
@@ -228,7 +228,7 @@ ujian('log_audit merekod muat_naik, buka_fail, padam dan eksport', () => {
 console.log('\n== Fasa 6: semakan menyeluruh ==');
 ujian('SETIAP action selain login ditolak tanpa token; doGet tidak bocor data', () => {
   const semua = JSON.parse(JSON.stringify(m.run('Object.keys(ACTIONS_)'))).filter(a => a !== 'login');
-  eq(semua.length, 33);
+  eq(semua.length, 36);
   semua.forEach(a => tolak(m.api(a, { sahkan: true }), 'TIADA_SESI'));
   eq(m.run('doGet({}).getContent()'), 'API aktif');
 });

@@ -49,25 +49,24 @@ ujian('import pratonton: kira sah/duplicate/ralat dan TIDAK menulis apa-apa', ()
   eq(p.bilanganSah, 3); eq(p.bilanganDuplikat, 1); eq(p.bilanganRalat, 3); eq(p.dimasukkan, 0);
   eq(m.jadual('murid').length, sebelum);
   deq(p.contoh.map(x => x.nama), ['Nur Aisyah binti Kamal', 'Muthu a/l Raju', 'Ali bin Abu']);
-  deq(p.contoh.map(x => x.tingkatan), [4, 5, 6]);
+  deq(p.contoh.map(x => x.tahun), [4, 5, 6]);
 });
-ujian('import sahkan: 3 dimasukkan, no. murid dijana unik, jantina kosong dibenarkan, is_demo = false', () => {
+ujian('import sahkan: 3 dimasukkan, tahun dipisahkan daripada kelas, jantina kosong dibenarkan, is_demo = false', () => {
   eq(sihat(A('importMurid', { teks: TAMPAL, sahkan: true })).dimasukkan, 3);
   const baru = m.jadual('murid').filter(x => !x.is_demo && ['Nur Aisyah binti Kamal', 'Muthu a/l Raju', 'Ali bin Abu'].includes(x.nama));
   eq(baru.length, 3);
-  eq(new Set(baru.map(x => x.no_murid)).size, 3);
-  baru.forEach(x => { assert(/^S-\d{4}$/.test(x.no_murid), x.no_murid); eq(x.jantina, ''); eq(x.is_demo, false); eq(x.status, 'Aktif'); });
+  baru.forEach(x => { assert(!/^\d|^Tahun/.test(x.kelas), x.kelas); eq(x.jantina, ''); eq(x.is_demo, false); eq(x.status, 'Aktif'); });
 });
 ujian('import kali kedua: semua jadi duplicate, 0 dimasukkan', () => {
   const p = sihat(A('importMurid', { teks: TAMPAL, sahkan: true }));
   eq(p.dimasukkan, 0); eq(p.bilanganDuplikat, 4);
 });
-ujian('import format lengkap tanpa tajuk (5 lajur) dan duplicate no. murid ditanda', () => {
-  const p = sihat(A('importMurid', { teks: 'A100\tSiti Hawa\tP\t2\t2 Bestari\nA100\tOrang Lain\tL\t2\t2 Bestari\nD001\tBertindih Demo\tL\t1\t1 Amanah', sahkan: true }));
+ujian('import format lengkap tanpa tajuk (5 lajur) dan duplicate No. KP ditanda', () => {
+  const p = sihat(A('importMurid', { teks: 'Siti Hawa\t180101101111\tP\t2\tBestari\nOrang Lain\t180101101111\tL\t2\tBestari\nAhmad Danial bin Razak\t\tL\t1\tAmanah', sahkan: true }));
   eq(p.dimasukkan, 1); eq(p.bilanganDuplikat, 2);
 });
 ujian('import: data tanpa tajuk yang tidak dikenali dan data kosong ditolak VALIDASI', () => {
-  tolak(A('importMurid', { teks: 'a\tb\tc\td' }), 'VALIDASI');
+  tolak(A('importMurid', { teks: 'a\tb\tc\td\te\tf' }), 'VALIDASI');
   tolak(A('importMurid', { teks: '   ' }), 'VALIDASI');
   tolak(A('importMurid', { teks: 'Nama\tKelas' }), 'VALIDASI');
   tolak(A('importMurid', {}), 'VALIDASI');
@@ -79,15 +78,15 @@ ujian('import 1200 murid sekaligus berjaya', () => {
   assert(sihat(A('listMurid')).murid.length > 1230);
 });
 ujian('input formula disimpan sebagai teks, bukan formula', () => {
-  sihat(A('simpanMurid', { nama: 'Formula Ujian', kelas: '=1+1', tingkatan: 1 }));
+  sihat(A('simpanMurid', { nama: 'Formula Ujian', kelas: '=1+1', tahun: 1 }));
   const r = m.jadual('murid').filter(x => x.nama === 'Formula Ujian')[0];
   assert(r.kelas === '=1+1' || r.kelas === "'=1+1", String(r.kelas));
 });
-ujian('simpanMurid: edit, duplicate no. murid ditolak, tahun luar 1-6 ditolak', () => {
-  const s = sihat(A('simpanMurid', { murid_id: 'M-demo0001', nama: 'Nama Baharu', kelas: '2 Bestari', tingkatan: 2, no_murid: 'D001' }));
-  eq(s.murid.nama, 'Nama Baharu'); eq(s.murid.tingkatan, 2);
-  tolak(A('simpanMurid', { nama: 'Dua', kelas: '1 A', no_murid: 'd001' }), 'DUPLICATE');
-  tolak(A('simpanMurid', { nama: 'Tiga', kelas: '1 A', tingkatan: 7 }), 'VALIDASI');
+ujian('simpanMurid: edit, duplicate No. KP ditolak, tahun luar 1-6 ditolak', () => {
+  const s = sihat(A('simpanMurid', { murid_id: 'M-demo0001', nama: 'Nama Baharu', kelas: 'Bestari', tahun: 2, no_kp: '190101-10-2222' }));
+  eq(s.murid.nama, 'Nama Baharu'); eq(s.murid.tahun, 2);
+  tolak(A('simpanMurid', { nama: 'Dua', kelas: '1 A', no_kp: '190101102222' }), 'DUPLICATE');
+  tolak(A('simpanMurid', { nama: 'Tiga', kelas: 'A', tahun: 7 }), 'VALIDASI');
   tolak(A('simpanMurid', { murid_id: 'M-tiada', nama: 'Empat', kelas: '1 A' }), 'TIDAK_DIJUMPAI');
 });
 ujian('tukarStatusMurid: Berpindah diterima, status rekaan ditolak', () => {
@@ -187,7 +186,7 @@ ujian('naikTarafSekolah: tambah Zon/Keempat/Kelima yang tiada, tidak sentuh data
   n.run('setupSystem()');
   // tiru Sheet lama: buang tiga pilihan baharu
   n.run(`(function(){ var b = bacaJadual_('senarai').filter(function(r){ return ['Zon','Tempat Keempat','Tempat Kelima'].indexOf(r.nilai) >= 0; }).map(function(r){ return r._baris; }); padamBaris_('senarai', b); setTetapan_('NAMA_SEKOLAH','[Nama Sekolah]'); })()`);
-  n.run(`tambahBaris_('murid', [{ murid_id: 'M-sebenar', no_murid: 'X1', nama: 'Sebenar', tingkatan: 1, kelas: '1 A', status: 'Aktif', created_at: new Date(), is_demo: false }])`);
+  n.run(`tambahBaris_('murid', [{ murid_id: 'M-sebenar', nama: 'Sebenar', tahun: 1, kelas: 'A', status: 'Aktif', created_at: new Date(), is_demo: false }])`);
   eq(n.run('naikTarafSekolah()').ditambah, 3);
   eq(n.run('naikTarafSekolah()').ditambah, 0);
   eq(n.jadual('senarai').length, 21);

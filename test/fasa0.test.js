@@ -14,9 +14,9 @@ const deq = (a, b, m) => assert.deepStrictEqual(JSON.parse(JSON.stringify(a)), J
 const SCHEMA = {
   pengguna: ['pengguna_id','nama','username','peranan','password_hash','salt','wajib_tukar_kata_laluan','aktif','last_login','created_at','is_demo'],
   sesi: ['token_hash','pengguna_id','created_at','expires_at'],
-  murid: ['murid_id','no_murid','nama','no_kp','jantina','tingkatan','kelas','status','created_at','is_demo'],
+  murid: ['murid_id','nama','no_kp','jantina','tahun','kelas','status','created_at','is_demo'],
   aktiviti: ['aktiviti_id','nama_aktiviti','kategori','peringkat','tarikh_mula','tarikh_tamat','tahun','lokasi','penganjur','catatan','created_by','created_at','dipadam','is_demo'],
-  penyertaan: ['penyertaan_id','aktiviti_id','murid_id','pencapaian','catatan','created_by','created_at','dipadam','is_demo'],
+  penyertaan: ['penyertaan_id','aktiviti_id','murid_id','pencapaian','catatan','created_by','created_at','dipadam','is_demo','tahun_murid','kelas_murid'],
   sijil: ['sijil_id','penyertaan_id','jenis_sijil','nama_fail','drive_file_id','mime_type','saiz_kb','uploaded_by','uploaded_at','dipadam','is_demo'],
   surat_bskk: ['surat_id','aktiviti_id','tajuk_surat','no_rujukan','tarikh_surat','nama_fail','drive_file_id','mime_type','saiz_kb','uploaded_by','uploaded_at','dipadam','is_demo'],
   senarai: ['jenis','nilai','urutan','aktif'],
@@ -75,7 +75,7 @@ ujian('format tarikh/masa dan lajur kod berformat teks', () => {
   const f = (t, h) => m.sheet(t)._fmt[(SCHEMA[t].indexOf(h) + 1) + ''];
   eq(f('aktiviti', 'tarikh_mula'), 'dd/MM/yyyy');
   eq(f('aktiviti', 'created_at'), 'dd/MM/yyyy HH:mm');
-  eq(f('murid', 'no_murid'), '@');
+  eq(f('murid', 'kelas'), '@');
   eq(f('murid', 'no_kp'), '@');
 });
 ujian('zon masa Sheet ditetapkan Asia/Kuala_Lumpur', () => eq(m.spreadsheet.getSpreadsheetTimeZone(), 'Asia/Kuala_Lumpur'));
@@ -109,10 +109,10 @@ ujian('folder Drive: Kokurikulum_Files/{Sijil,Surat_BSKK,Backup,Demo}; ID disimp
   eq(m.drive.folders[m.tetapan('FOLDER_SURAT_ID')]._nama, 'Surat_BSKK');
   eq(m.drive.folders[m.tetapan('FOLDER_BACKUP_ID')]._nama, 'Backup');
 });
-ujian('senarai di-seed (21 baris) dan tetapan lengkap 13 kunci dengan nilai awal betul', () => {
+ujian('senarai di-seed (21 baris) dan tetapan lengkap 14 kunci dengan nilai awal betul', () => {
   const s = m.jadual('senarai'); eq(s.length, 21);
   deq(s.filter(x => x.jenis === 'peringkat').sort((a, b) => a.urutan - b.urutan).map(x => x.nilai), PERINGKAT);
-  const t = m.jadual('tetapan'); eq(t.length, 13);
+  const t = m.jadual('tetapan'); eq(t.length, 14);
   eq(m.tetapan('NAMA_SEKOLAH'), 'SK WAKANDA'); eq(m.tetapan('SESI_JAM'), '8'); eq(m.tetapan('MAKS_SAIZ_MB'), '5');
   eq(m.tetapan('VERSI_SKEMA'), '1'); eq(m.tetapan('DEMO_DIMUAT'), 'YA'); eq(m.tetapan('DEMO_AKTIF'), 'YA');
   eq(m.tetapan('TAHUN_SEMASA'), String(new Date(Date.now() + 8 * 3600e3).getUTCFullYear()));
@@ -152,14 +152,14 @@ ujian('pengguna demo: guru.demo1/2, peranan Guru, tidak wajib tukar, kata laluan
   assert(!JSON.stringify(m.jadual('pengguna')).includes('Demo@1234'));
   assert(g[0].salt !== g[1].salt && g[0].password_hash !== g[1].password_hash, 'salt mesti unik');
 });
-ujian('murid D001-D030, tingkatan ikut kelas, no_kp kosong, status Aktif', () => {
+ujian('murid D001-D030, tahun dan nama kelas berasingan, no_kp kosong, status Aktif', () => {
   const mu = m.jadual('murid');
-  eq(mu[0].no_murid, 'D001'); eq(mu[29].no_murid, 'D030');
-  const d19 = mu.filter(x => x.no_murid === 'D019')[0];
-  eq(d19.nama, 'Luqman Hakeem bin Salleh'); eq(d19.kelas, '4 Dinamik'); eq(d19.tingkatan, 4); eq(d19.jantina, 'L');
-  mu.forEach(x => { eq(x.no_kp, ''); eq(x.status, 'Aktif'); eq(String(x.tingkatan), x.kelas[0]); });
+  eq(mu[0].murid_id, 'M-demo0001'); eq(mu[29].murid_id, 'M-demo0030');
+  const d19 = mu.filter(x => x.murid_id === 'M-demo0019')[0];
+  eq(d19.nama, 'Luqman Hakeem bin Salleh'); eq(d19.kelas, 'Dinamik'); eq(d19.tahun, 4); eq(d19.jantina, 'L');
+  mu.forEach(x => { eq(x.no_kp, ''); eq(x.status, 'Aktif'); assert(!/^\d/.test(x.kelas), x.kelas); });
   eq(mu.filter(x => x.jantina === 'L').length + mu.filter(x => x.jantina === 'P').length, 30);
-  eq(new Set(mu.map(x => x.no_murid)).size, 30);
+  eq(new Set(mu.map(x => x.murid_id)).size, 30);
 });
 ujian('12 aktiviti: peringkat, tarikh, tahun 2026; ganjil guru.demo1, genap guru.demo2', () => {
   const ak = m.jadual('aktiviti');
@@ -213,7 +213,7 @@ ujian('dua PDF demo dalam folder Demo; baris sijil/surat merujuk fail itu; ID da
 });
 
 ujian('sekolah rendah: Tahun 1-6, lima murid demo setiap tahun', () => {
-  deq([1, 2, 3, 4, 5, 6].map(t => m.jadual('murid').filter(x => x.tingkatan === t).length), [5, 5, 5, 5, 5, 5]);
+  deq([1, 2, 3, 4, 5, 6].map(t => m.jadual('murid').filter(x => x.tahun === t).length), [5, 5, 5, 5, 5, 5]);
 });
 
 console.log('\n== Keputusan jangkaan BSD 6.5 (dikira bebas daripada data Sheet) ==');
@@ -230,7 +230,7 @@ ujian('jumlah: 47 penyertaan, 26 pencapaian, 20 murid unik daripada 30', () => {
   eq(s.uniqKeseluruhan, 20);
 });
 ujian('profil: D019 = 5 penyertaan (A01,A04,A07,A10,A12) peringkat tertinggi Antarabangsa; D020 = 4; D001 = 4 (A01,A03,A06,A09) Kebangsaan', () => {
-  const mu = {}; m.jadual('murid').forEach(x => { mu[x.no_murid] = x.murid_id; });
+  const mu = {}; m.jadual('murid').forEach(x => { mu['D' + x.murid_id.slice(-3)] = x.murid_id; });
   const ak = {}; m.jadual('aktiviti').forEach((a, i) => { ak[a.aktiviti_id] = { kod: 'A' + ('0' + (i + 1)).slice(-2), p: a.peringkat }; });
   const prof = (no) => m.jadual('penyertaan').filter(p => p.murid_id === mu[no]).map(p => ak[p.aktiviti_id]);
   const tinggi = (l) => PERINGKAT[Math.max(...l.map(x => PERINGKAT.indexOf(x.p)))];
@@ -240,7 +240,7 @@ ujian('profil: D019 = 5 penyertaan (A01,A04,A07,A10,A12) peringkat tertinggi Ant
 });
 ujian('10 murid belum pernah menyertai: D005, D006, D011, D012, D017, D018, D023, D024, D028, D029', () => {
   const sertai = new Set(m.jadual('penyertaan').map(p => p.murid_id));
-  const belum = m.jadual('murid').filter(x => !sertai.has(x.murid_id)).map(x => x.no_murid).sort();
+  const belum = m.jadual('murid').filter(x => !sertai.has(x.murid_id)).map(x => ('D' + x.murid_id.slice(-3))).sort();
   deq(belum, ['D005', 'D006', 'D011', 'D012', 'D017', 'D018', 'D023', 'D024', 'D028', 'D029']);
 });
 
@@ -265,14 +265,14 @@ ujian('folder dan fail Drive tidak digandakan; ID demo kekal', () => {
   deq([m.tetapan('DEMO_SIJIL_FILE_ID'), m.tetapan('DEMO_SURAT_FILE_ID')], idDemo1);
 });
 ujian('trigger tidak digandakan; senarai/tetapan tidak digandakan; perlindungan tidak digandakan', () => {
-  eq(m.pemicu.length, 1); eq(m.jadual('senarai').length, 21); eq(m.jadual('tetapan').length, 13);
+  eq(m.pemicu.length, 1); eq(m.jadual('senarai').length, 21); eq(m.jadual('tetapan').length, 14);
   eq(m.sheet('pengguna').getProtections('SHEET').length, 1);
 });
 ujian('mesej ringkasan kali kedua menyatakan admin dikekalkan', () => assert(r2.mesej.includes('Akaun admin sedia ada dikekalkan')));
 
 console.log('\n== Data sebenar tidak terpadam oleh setup berulang dan clearDemoData ==');
 // tambah data sebenar menggunakan helper Code.gs sendiri
-m.run(`tambahBaris_('murid', [{murid_id:'M-real0001', no_murid:'R0001', nama:'Murid Sebenar', no_kp:'', jantina:'L', tingkatan:3, kelas:'3 Amanah', status:'Aktif', created_at:new Date(), is_demo:false}])`);
+m.run(`tambahBaris_('murid', [{murid_id:'M-real0001', nama:'Murid Sebenar', no_kp:'', jantina:'L', tahun:3, kelas:'Amanah', status:'Aktif', created_at:new Date(), is_demo:false}])`);
 m.run(`tambahBaris_('pengguna', [{pengguna_id:'P-real0001', nama:'Cikgu Sebenar', username:'cikgu.sebenar', peranan:'Guru', password_hash:'1000$x', salt:'s', wajib_tukar_kata_laluan:false, aktif:true, last_login:'', created_at:new Date(), is_demo:false}])`);
 m.run(`tambahBaris_('aktiviti', [{aktiviti_id:'A-real0001', nama_aktiviti:'Aktiviti Sebenar', kategori:'Unit Beruniform', peringkat:'Sekolah', tarikh_mula:tarikhDari_('2026-12-01'), tarikh_tamat:tarikhDari_('2026-12-01'), tahun:2026, lokasi:'', penganjur:'', catatan:'', created_by:'P-real0001', created_at:new Date(), dipadam:false, is_demo:false}])`);
 m.run(`tambahBaris_('penyertaan', [{penyertaan_id:'N-real0001', aktiviti_id:'A-real0001', murid_id:'M-real0001', pencapaian:'Penyertaan sahaja', catatan:'', created_by:'P-real0001', created_at:new Date(), dipadam:false, is_demo:false}])`);
@@ -333,18 +333,18 @@ ujian('formula injection: teks bebas bermula = + - @ disimpan sebagai teks; tiad
   deq(baca, nilai);
   m.run(`padamBaris_('aktiviti', ${JSON.stringify(m.jadual('aktiviti').filter(a => a.aktiviti_id.startsWith('A-inj')).map(a => a._baris))})`);
 });
-ujian('lajur kod (no_murid) berformat teks: nilai "=x" tidak jadi formula dan tidak ada awalan literal', () => {
-  m.run(`tambahBaris_('murid', [{murid_id:'M-inj', no_murid:'=1+1', nama:'X', no_kp:'', jantina:'L', tingkatan:1, kelas:'1 A', status:'Aktif', created_at:new Date(), is_demo:false}])`);
+ujian('lajur kod (no_kp) berformat teks: nilai "=x" tidak jadi formula dan tidak ada awalan literal', () => {
+  m.run(`tambahBaris_('murid', [{murid_id:'M-inj', nama:'X', no_kp:'=1+1', jantina:'L', tahun:1, kelas:'A', status:'Aktif', created_at:new Date(), is_demo:false}])`);
   eq(m.log.formulaDitulis.length, 0);
-  eq(m.jadual('murid').filter(x => x.murid_id === 'M-inj')[0].no_murid, '=1+1');
+  eq(m.jadual('murid').filter(x => x.murid_id === 'M-inj')[0].no_kp, '=1+1');
   m.run(`padamBaris_('murid', [${m.jadual('murid').filter(x => x.murid_id === 'M-inj')[0]._baris}])`);
 });
 ujian('padamBaris_: blok tidak bersebelahan dipadam betul dan baris lain kekal', () => {
-  const sebelumNo = m.jadual('murid').map(x => x.no_murid);
-  const baris = m.jadual('murid').filter(x => ['D003', 'D004', 'D005', 'D010', 'D030'].includes(x.no_murid)).map(x => x._baris);
+  const sebelumNo = m.jadual('murid').map(x => x.murid_id);
+  const baris = m.jadual('murid').filter(x => ['D003', 'D004', 'D005', 'D010', 'D030'].includes(('D' + x.murid_id.slice(-3)))).map(x => x._baris);
   eq(m.run('padamBaris_("murid", ' + JSON.stringify(baris) + ')'), 5);
-  const selepas = m.jadual('murid').map(x => x.no_murid);
-  deq(selepas, sebelumNo.filter(n => !['D003', 'D004', 'D005', 'D010', 'D030'].includes(n)));
+  const selepas = m.jadual('murid').map(x => x.murid_id);
+  deq(selepas, sebelumNo.filter(n => !['D003', 'D004', 'D005', 'D010', 'D030'].includes('D' + n.slice(-3))));
   m.run('padamBaris_("murid", ' + JSON.stringify(m.jadual('murid').map(x => x._baris)) + ')');   // buang semua baris tanpa ralat
   eq(m.jadual('murid').length, 0);
 });
@@ -381,10 +381,10 @@ ujian('header yang hilang ditambah di hujung tanpa mengubah data; "Helaian1" dib
   SCHEMA.murid.forEach(c => assert(h.includes(c), 'hilang ' + c));
   eq(h.length, 10);
   const lama = m2.jadual('murid').filter(x => x.murid_id === 'M-lama')[0];
-  eq(lama.nama, 'Murid Lama'); eq(lama.kelas, '2 Bestari'); eq(lama.no_murid, 'X1');
+  eq(lama.nama, 'Murid Lama'); eq(lama.kelas, 'Bestari'); eq(lama.tahun, 2); eq(lama.no_murid, 'X1');
   eq(m2.jadual('murid').length, 31);          // 1 lama + 30 demo, ditulis ikut nama lajur
-  const d1 = m2.jadual('murid').filter(x => x.no_murid === 'D001')[0];
-  eq(d1.nama, 'Ahmad Danial bin Razak'); eq(d1.kelas, '1 Amanah');
+  const d1 = m2.jadual('murid').filter(x => x.murid_id === 'M-demo0001')[0];
+  eq(d1.nama, 'Ahmad Danial bin Razak'); eq(d1.kelas, 'Amanah');
 });
 ujian('fallback PDF ringkas (tanpa DocumentApp) menghasilkan PDF sah dengan jadual xref betul', () => {
   const m3 = buatMock({ tiadaDocumentApp: true });

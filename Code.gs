@@ -32,9 +32,9 @@ const NAMA_SHEET_LALAI = ['Sheet1', 'Helaian1', 'Hoja1', 'Feuille 1', 'Tabelle1'
 const SCHEMA = {
   pengguna:   ['pengguna_id','nama','username','peranan','password_hash','salt','wajib_tukar_kata_laluan','aktif','last_login','created_at','is_demo'],
   sesi:       ['token_hash','pengguna_id','created_at','expires_at'],
-  murid:      ['murid_id','no_murid','nama','no_kp','jantina','tingkatan','kelas','status','created_at','is_demo'],
+  murid:      ['murid_id','nama','no_kp','jantina','tahun','kelas','status','created_at','is_demo'],
   aktiviti:   ['aktiviti_id','nama_aktiviti','kategori','peringkat','tarikh_mula','tarikh_tamat','tahun','lokasi','penganjur','catatan','created_by','created_at','dipadam','is_demo'],
-  penyertaan: ['penyertaan_id','aktiviti_id','murid_id','pencapaian','catatan','created_by','created_at','dipadam','is_demo'],
+  penyertaan: ['penyertaan_id','aktiviti_id','murid_id','pencapaian','catatan','created_by','created_at','dipadam','is_demo','tahun_murid','kelas_murid'],
   sijil:      ['sijil_id','penyertaan_id','jenis_sijil','nama_fail','drive_file_id','mime_type','saiz_kb','uploaded_by','uploaded_at','dipadam','is_demo'],
   surat_bskk: ['surat_id','aktiviti_id','tajuk_surat','no_rujukan','tarikh_surat','nama_fail','drive_file_id','mime_type','saiz_kb','uploaded_by','uploaded_at','dipadam','is_demo'],
   senarai:    ['jenis','nilai','urutan','aktif'],
@@ -45,12 +45,12 @@ const SCHEMA = {
 // Jenis lajur: menentukan format sel dan cara baca. Lajur tanpa jenis = teks bebas
 // (nama, catatan, dll.) yang diberi awalan ' jika bermula = + - @ (anti formula injection).
 const LAJUR_BOOL = ['wajib_tukar_kata_laluan', 'aktif', 'dipadam', 'is_demo'];
-const LAJUR_NOMBOR = ['tingkatan', 'tahun', 'saiz_kb', 'urutan'];
+const LAJUR_NOMBOR = ['tahun', 'tahun_murid', 'saiz_kb', 'urutan'];
 const LAJUR_TARIKH = ['tarikh_mula', 'tarikh_tamat', 'tarikh_surat'];
 const LAJUR_MASA = ['created_at', 'expires_at', 'last_login', 'uploaded_at', 'masa'];
 // Lajur kod/ID: format teks biasa (@) supaya "D001" atau "0123" tidak ditukar oleh Sheets.
-const LAJUR_KOD = ['pengguna_id', 'username', 'password_hash', 'salt', 'token_hash', 'murid_id', 'no_murid',
-  'no_kp', 'kelas', 'aktiviti_id', 'penyertaan_id', 'sijil_id', 'surat_id', 'log_id', 'drive_file_id',
+const LAJUR_KOD = ['pengguna_id', 'username', 'password_hash', 'salt', 'token_hash', 'murid_id',
+  'no_kp', 'kelas', 'kelas_murid', 'aktiviti_id', 'penyertaan_id', 'sijil_id', 'surat_id', 'log_id', 'drive_file_id',
   'no_rujukan', 'created_by', 'uploaded_by', 'objek_id', 'jenis', 'nilai', 'kunci'];
 
 const LEBAR_LAJUR = {
@@ -164,7 +164,7 @@ function petaLajur_(sh) {
 
 function tukarJenis_(lajur, v) {
   if (LAJUR_BOOL.indexOf(lajur) >= 0) return benar_(v);
-  if (LAJUR_NOMBOR.indexOf(lajur) >= 0) return v === '' ? '' : Number(v);
+  if (LAJUR_NOMBOR.indexOf(lajur) >= 0) return v === '' ? '' : (isNaN(Number(v)) ? String(v) : Number(v)); // "PPKI" kekal teks
   if (LAJUR_TARIKH.indexOf(lajur) >= 0 || LAJUR_MASA.indexOf(lajur) >= 0) return v;
   if (v === '' || v === null) return '';
   if (v instanceof Date) return v.toISOString();
@@ -346,6 +346,7 @@ function setupSystem() {
     PETA_MEMO_ = {};
     TETAPAN_MEMO_ = null;
     ss.setSpreadsheetTimeZone(TZ);
+    namakanSemulaLajur_(ss);
     Object.keys(SCHEMA).forEach(function (nama) {
       pastikanTab_(ss, nama, SCHEMA[nama], ringkas);
     });
@@ -354,6 +355,7 @@ function setupSystem() {
     lindungiTab_(ss, ['pengguna', 'sesi', 'log_audit']);
     pastikanFolderDrive_();
     seedSenaraiDanTetapan_();
+    naikTarafData_();
     const kata = seedAdminAwal_();
     pasangTriggerMingguan_();
     if (getTetapan_('DEMO_DIMUAT') !== 'YA') {
@@ -642,6 +644,7 @@ function failDemo_(kunci, tajuk, namaFail, folder) {
 }
 
 function muatDemo() {
+  naikTarafData_();
   return denganKunci_(function () {
     const kira = {};
     const folder = folderDemo_();
@@ -666,8 +669,8 @@ function muatDemo() {
     DEMO_MURID.forEach(function (m, i) { muridId[m[0]] = 'M-demo' + p4_(i + 1); });
     if (!adaDemo_('murid')) {
       kira.murid = tambahBaris_('murid', DEMO_MURID.map(function (m) {
-        return { murid_id: muridId[m[0]], no_murid: m[0], nama: m[1], no_kp: '', jantina: m[2],
-          tingkatan: parseInt(m[3], 10), kelas: m[3], status: 'Aktif', created_at: sekarang, is_demo: true };
+        return { murid_id: muridId[m[0]], nama: m[1], no_kp: '', jantina: m[2],
+          tahun: pisahKelas_(m[3]).tahun, kelas: pisahKelas_(m[3]).kelas, status: 'Aktif', created_at: sekarang, is_demo: true };
       }));
     }
     // aktiviti (ganjil = guru.demo1, genap = guru.demo2)
@@ -695,8 +698,10 @@ function muatDemo() {
     });
     penyertaan.forEach(function (p, i) { p.id = 'N-demo' + p4_(i + 1); });
     if (!adaDemo_('penyertaan')) {
+      const muridDemo = petaIkut_(bacaJadual_('murid'), 'murid_id');
       kira.penyertaan = tambahBaris_('penyertaan', penyertaan.map(function (p) {
-        return { penyertaan_id: p.id, aktiviti_id: aktivitiId[p.kod], murid_id: muridId[p.noMurid],
+        const md = muridDemo[muridId[p.noMurid]] || {};
+        return { tahun_murid: md.tahun || '', kelas_murid: md.kelas || '', penyertaan_id: p.id, aktiviti_id: aktivitiId[p.kod], murid_id: muridId[p.noMurid],
           pencapaian: p.pencapaian, catatan: '', created_by: pencipta[p.kod], created_at: sekarang,
           dipadam: false, is_demo: true };
       }));
@@ -736,6 +741,7 @@ function muatDemo() {
 // Ujian beban: jalankan dari editor Apps Script. Tambah 1,200 murid, 150 aktiviti dan 3,000 penyertaan
 // REKAAN (ditanda demo), kemudian ukur masa bacaan utama. Buang semula dengan "Kosongkan Data Demo".
 function ujiBeban() {
+  naikTarafData_();
   if (getTetapan_('DEMO_AKTIF') !== 'YA') throw new Error('Mod demo tidak aktif. Ujian beban hanya untuk sebelum guna data sebenar.');
   if (bacaJadual_('murid').some(function (m) { return !m.is_demo; })) {
     throw new Error('Sudah ada murid sebenar dalam sistem. Ujian beban dibatalkan.');
@@ -751,8 +757,8 @@ function ujiBeban() {
     const murid = [], aktiviti = [], penyertaan = [];
     for (let i = 0; i < N_MURID; i++) {
       const th = (i % 6) + 1;
-      murid.push({ murid_id: 'M-beban' + p4_(i + 1), no_murid: 'UB' + p4_(i + 1), nama: 'Murid Ujian ' + p4_(i + 1), no_kp: '',
-        jantina: i % 2 ? 'P' : 'L', tingkatan: th, kelas: th + ' ' + kelas[Math.floor(i / 6) % 6], status: 'Aktif', created_at: kini, is_demo: true });
+      murid.push({ murid_id: 'M-beban' + p4_(i + 1), nama: 'Murid Ujian ' + p4_(i + 1), no_kp: '',
+        jantina: i % 2 ? 'P' : 'L', tahun: th, kelas: kelas[Math.floor(i / 6) % 6], status: 'Aktif', created_at: kini, is_demo: true });
     }
     for (let i = 0; i < N_AKTIVITI; i++) {
       const tarikh = tarikhDari_(tahun + '-' + ('0' + (i % 12 + 1)).slice(-2) + '-' + ('0' + (i % 28 + 1)).slice(-2));
@@ -765,6 +771,8 @@ function ujiBeban() {
           pencapaian: pencapaian[n % 4], catatan: '', created_by: DEMO_PENGGUNA[i % 2][0], created_at: kini, dipadam: false, is_demo: true });
       }
     }
+    const ikutId = petaIkut_(murid, 'murid_id');
+    penyertaan.forEach(function (x) { x.tahun_murid = ikutId[x.murid_id].tahun; x.kelas_murid = ikutId[x.murid_id].kelas; });
     tambahBaris_('murid', murid);
     tambahBaris_('aktiviti', aktiviti);
     tambahBaris_('penyertaan', penyertaan);
@@ -804,6 +812,7 @@ function clearDemoData(penggunaId) {
     setTetapan_('DEMO_AKTIF', 'TIDAK');
     setTetapan_('DEMO_SIJIL_FILE_ID', '');
     setTetapan_('DEMO_SURAT_FILE_ID', '');
+    if (!bacaJadual_('murid').length) setTetapan_('NAIK_TAHUN_TERAKHIR', '');
     catatAudit_(penggunaId || '', 'kosongkan_demo', 'tetapan', '', JSON.stringify(dipadam));
     return dipadam;
   });
@@ -901,6 +910,9 @@ const ACTIONS_ = {
   importMurid:      { peranan: ['Admin'], tulis: true, fn: aksiImportMurid_ },
   simpanMurid:      { peranan: ['Admin'], tulis: true, fn: aksiSimpanMurid_ },
   tukarStatusMurid: { peranan: ['Admin'], tulis: true, fn: aksiTukarStatusMurid_ },
+  cariKp:           { peranan: PERANAN_SEMUA, fn: aksiCariKp_ },
+  naikTahun:        { peranan: ['Admin'], tulis: true, fn: aksiNaikTahun_ },
+  importPengguna:   { peranan: ['Admin'], tulis: true, fn: aksiImportPengguna_ },
   listPengguna:     { peranan: ['Admin'], fn: aksiListPengguna_ },
   simpanPengguna:   { peranan: ['Admin'], tulis: true, fn: aksiSimpanPengguna_ },
   resetKataLaluan:  { peranan: ['Admin'], tulis: true, fn: aksiResetKataLaluan_ },
@@ -964,6 +976,7 @@ function prosesPermintaan_(e) {
   const def = ACTIONS_[action];
   const data = (req.data && typeof req.data === 'object' && !Array.isArray(req.data)) ? req.data : {};
 
+  naikTarafData_();                                   // skema lama dinaik taraf sekali sahaja
   let konteks = null;
   if (!def.awam) {
     konteks = auth_(req.token);                       // 1. token sah?
@@ -1172,7 +1185,8 @@ function catatAudit_(penggunaId, tindakan, objek, objekId, ringkasan) {
 // 5. FASA 2: MURID, PENGGUNA, SENARAI, TETAPAN (F-02, F-03, F-10)
 // =====================================================================
 
-const TAHUN_MAKS = 6;                 // sekolah rendah: Tahun 1 hingga 6 (lajur "tingkatan")
+const TAHUN_SENARAI = [1, 2, 3, 4, 5, 6, 'PPKI']; // sekolah rendah: Tahun 1-6 dan Pendidikan Khas
+const SKEMA_VERSI = '2';
 const STATUS_MURID = ['Aktif', 'Tamat', 'Berpindah'];
 const IMPORT_MAKS_BARIS = 3000;
 const PENCAPAIAN_WAJIB = 'Penyertaan sahaja'; // digunakan dalam kiraan statistik
@@ -1198,8 +1212,25 @@ function kemasNama_(nama) {
 // no_kp tidak pernah dihantar penuh ke frontend (BSD seksyen 4.2)
 function muridAwam_(m) {
   const kp = String(m.no_kp || '').replace(/\D/g, '');
-  return { murid_id: m.murid_id, no_murid: m.no_murid, nama: m.nama, no_kp_akhir: kp ? kp.slice(-4) : '',
-    jantina: m.jantina, tingkatan: m.tingkatan, kelas: m.kelas, status: m.status };
+  return { murid_id: m.murid_id, nama: m.nama, no_kp_akhir: kp ? kp.slice(-4) : '',
+    jantina: m.jantina, tahun: m.tahun, kelas: m.kelas, status: m.status };
+}
+
+// "4", "Tahun 4" -> 4; "ppki" -> "PPKI"; selain itu 0
+function huraiTahun_(v) {
+  const t = teks_(v).replace(/^(tahun|darjah|thn)\s*/i, '');
+  if (/^ppki$/i.test(t)) return 'PPKI';
+  return /^[1-6]$/.test(t) ? Number(t) : 0;
+}
+
+// "4 Bestari" -> { tahun: 4, kelas: "Bestari" }. Tanpa awalan tahun: tahun 0, kelas kekal.
+function pisahKelas_(kelas) {
+  const m = /^(?:(?:tahun|darjah|thn)\s*)?([1-6]|ppki)(?:\s*-\s*|\s+)(.+)$/i.exec(teks_(kelas));
+  return m ? { tahun: huraiTahun_(m[1]), kelas: m[2] } : { tahun: 0, kelas: teks_(kelas) };
+}
+
+function labelKelas_(tahun, kelas) {
+  return (tahun === '' || tahun === undefined ? '' : tahun + ' ') + String(kelas || '');
 }
 
 // Sahkan dan kemas medan murid. Pulang { data } atau { ralat }.
@@ -1207,51 +1238,85 @@ function sahkanMurid_(input) {
   const nama = kemasNama_(input.nama);
   if (nama.length < 2) return { ralat: 'Nama tiada atau terlalu pendek' };
   if (nama.length > 120) return { ralat: 'Nama melebihi 120 aksara' };
-  const kelas = teks_(input.kelas);
+  const pisah = pisahKelas_(input.kelas);
+  const kelas = pisah.kelas;
   if (!kelas) return { ralat: 'Kelas tiada' };
   if (kelas.length > 40) return { ralat: 'Nama kelas melebihi 40 aksara' };
 
-  let tahunTeks = teks_(input.tingkatan);
-  if (!tahunTeks) { // ambil daripada kelas, cth "4 Bestari" atau "Tahun 4 Bestari"
-    const m = /^(?:(?:tahun|darjah|thn)\s*)?(\d+)/i.exec(kelas);
-    tahunTeks = m ? m[1] : '';
-  } else {
-    tahunTeks = tahunTeks.replace(/^(tahun|darjah|thn)\s*/i, '');
-  }
-  const tahun = /^\d+$/.test(tahunTeks) ? Number(tahunTeks) : 0;
-  if (tahun < 1 || tahun > TAHUN_MAKS) return { ralat: 'Tahun mesti 1 hingga ' + TAHUN_MAKS };
+  const diberi = teks_(input.tahun);
+  const tahun = diberi ? huraiTahun_(diberi) : pisah.tahun;
+  if (!tahun) return { ralat: 'Tahun mesti 1 hingga 6 atau PPKI' };
+  if (pisah.tahun && pisah.tahun !== tahun) return { ralat: 'Tahun pada lajur Tahun dan Kelas tidak sama' };
 
   let jantina = teks_(input.jantina).toUpperCase();
   if (jantina === 'LELAKI') jantina = 'L';
   if (jantina === 'PEREMPUAN') jantina = 'P';
   if (jantina && jantina !== 'L' && jantina !== 'P') return { ralat: 'Jantina mesti L atau P (atau biar kosong)' };
 
-  const noMurid = teks_(input.no_murid);
-  if (noMurid.length > 30) return { ralat: 'No. murid melebihi 30 aksara' };
-
   const noKp = teks_(input.no_kp).replace(/[\s-]/g, '');
   if (noKp && !/^\d{4,12}$/.test(noKp)) return { ralat: 'No. KP mesti nombor (4 hingga 12 digit)' };
 
-  return { data: { no_murid: noMurid, nama: nama, no_kp: noKp, jantina: jantina, tingkatan: tahun, kelas: kelas } };
+  return { data: { nama: nama, no_kp: noKp, jantina: jantina, tahun: tahun, kelas: kelas } };
 }
 
-function kunciNamaKelas_(nama, kelas) {
-  return (teks_(nama) + '|' + teks_(kelas)).toLowerCase();
+function kunciNamaKelas_(nama, tahun, kelas) {
+  return (teks_(nama) + '|' + tahun + '|' + teks_(kelas)).toLowerCase();
 }
 
-// Penjana no. murid sementara S-0001, S-0002, ... yang belum digunakan
-function penjanaNoMurid_(digunakan) {
-  let n = 0;
-  Object.keys(digunakan).forEach(function (k) {
-    const m = /^s-(\d+)$/.exec(k);
-    if (m) n = Math.max(n, Number(m[1]));
+// ---- Naik taraf data lama (sekali sahaja) ----
+
+// Lajur murid "tingkatan" dinamakan semula kepada "tahun" tanpa mengubah susunan.
+function namakanSemulaLajur_(ss) {
+  const sh = ss.getSheetByName('murid');
+  if (!sh) return;
+  delete PETA_MEMO_.murid;
+  const peta = petaLajur_(sh);
+  if (peta.tingkatan !== undefined && peta.tahun === undefined) sh.getRange(1, peta.tingkatan + 1).setValue('tahun');
+  delete PETA_MEMO_.murid;
+}
+
+// Tulis beberapa lajur bagi banyak baris sekaligus (jauh lebih laju daripada sel demi sel).
+// Hanya untuk lajur nombor, senarai tetap atau lajur berformat teks.
+function tulisLajur_(nama, rekod, lajur) {
+  if (!rekod.length) return;
+  const sh = tab_(nama);
+  const peta = petaLajur_(sh);
+  const n = sh.getLastRow() - 1;
+  lajur.forEach(function (l) {
+    const julat = sh.getRange(2, peta[l] + 1, n, 1);
+    const nilai = julat.getValues();
+    rekod.forEach(function (o) { nilai[o._baris - 2][0] = nilaiSel_(l, o[l]); });
+    julat.setValues(nilai);
   });
-  return function () {
-    let no;
-    do { n++; no = 'S-' + (n < 10000 ? p4_(n) : n); } while (digunakan[no.toLowerCase()]);
-    digunakan[no.toLowerCase()] = true;
-    return no;
-  };
+}
+
+function naikTarafData_() {
+  if (getTetapan_('SKEMA_VERSI') === SKEMA_VERSI) return false;
+  return denganKunci_(function () {
+    TETAPAN_MEMO_ = null;
+    if (getTetapan_('SKEMA_VERSI') === SKEMA_VERSI) return false;
+    const ss = ss_();
+    if (!ss.getSheetByName('murid') || !ss.getSheetByName('penyertaan')) return false;
+    namakanSemulaLajur_(ss);
+    const ringkas = { dicipta: [], sedia: [] };
+    pastikanTab_(ss, 'murid', SCHEMA.murid, ringkas);
+    pastikanTab_(ss, 'penyertaan', SCHEMA.penyertaan, ringkas);
+
+    const murid = bacaJadual_('murid');
+    murid.forEach(function (m) { // "4 Bestari" -> kelas "Bestari"
+      const k = pisahKelas_(m.kelas);
+      if (k.tahun && (m.tahun === '' || k.tahun === m.tahun)) { m.tahun = k.tahun; m.kelas = k.kelas; }
+    });
+    tulisLajur_('murid', murid, ['tahun', 'kelas']);
+
+    // Rekod penyertaan lama diberi tahun dan kelas murid semasa naik taraf
+    const ikut = petaIkut_(murid, 'murid_id');
+    const lama = bacaJadual_('penyertaan').filter(function (x) { return !x.kelas_murid && ikut[x.murid_id]; });
+    lama.forEach(function (x) { x.tahun_murid = ikut[x.murid_id].tahun; x.kelas_murid = ikut[x.murid_id].kelas; });
+    tulisLajur_('penyertaan', lama, ['tahun_murid', 'kelas_murid']);
+    setTetapan_('SKEMA_VERSI', SKEMA_VERSI, 'Versi susunan data (jangan ubah)');
+    return true;
+  }, 30000);
 }
 
 function cariMurid_(id) {
@@ -1260,21 +1325,20 @@ function cariMurid_(id) {
   return m;
 }
 
-// Tajuk lajur yang dikenali semasa tampal dari Excel
+// Tajuk lajur yang dikenali semasa tampal atau muat naik Excel
 const TAJUK_IMPORT = {
-  no_murid: ['no murid', 'no. murid', 'no_murid', 'no pendaftaran', 'no. pendaftaran', 'id murid', 'id', 'no daftar', 'no. daftar'],
   nama: ['nama', 'nama murid', 'nama penuh', 'nama pelajar'],
   jantina: ['jantina'],
-  tingkatan: ['tahun', 'tingkatan', 'darjah'],
+  tahun: ['tahun', 'darjah', 'tingkatan'],
   kelas: ['kelas', 'nama kelas'],
   no_kp: ['no kp', 'no. kp', 'no_kp', 'ic', 'no ic', 'no. ic', 'kad pengenalan', 'no. kad pengenalan', 'mykid', 'no mykid']
 };
 // Susunan lalai jika tiada baris tajuk, mengikut bilangan lajur
 const SUSUNAN_IMPORT = {
   2: ['nama', 'kelas'],
-  3: ['no_murid', 'nama', 'kelas'],
-  5: ['no_murid', 'nama', 'jantina', 'tingkatan', 'kelas'],
-  6: ['no_murid', 'nama', 'jantina', 'tingkatan', 'kelas', 'no_kp']
+  3: ['nama', 'tahun', 'kelas'],
+  4: ['nama', 'no_kp', 'tahun', 'kelas'],
+  5: ['nama', 'no_kp', 'jantina', 'tahun', 'kelas']
 };
 
 function huraiImport_(teksTampal) {
@@ -1313,59 +1377,50 @@ function huraiImport_(teksTampal) {
 function aksiImportMurid_(data, konteks) {
   if (typeof data.teks !== 'string' || data.teks.length > 600000) gagal_('VALIDASI', 'Data tampal tiada atau terlalu besar.');
   const rekod = huraiImport_(data.teks);
-  const sedia = bacaJadual_('murid');
-  const noSedia = {}, namaSedia = {};
-  sedia.forEach(function (m) {
-    noSedia[String(m.no_murid).toLowerCase()] = true;
-    namaSedia[kunciNamaKelas_(m.nama, m.kelas)] = true;
+  // Duplicate: No. KP sama; atau nama + tahun + kelas sama apabila salah satu tiada No. KP
+  const kpSedia = {}, namaSedia = {}, kpTampal = {}, namaTampal = {};
+  const catat = function (peta, kunci, kp) { (peta[kunci] = peta[kunci] || []).push(kp); };
+  bacaJadual_('murid').forEach(function (m) {
+    const kp = String(m.no_kp || '').replace(/\D/g, '');
+    if (kp) kpSedia[kp] = true;
+    catat(namaSedia, kunciNamaKelas_(m.nama, m.tahun, m.kelas), kp);
   });
-  const noTampal = {}, namaTampal = {};
+  const samaNama = function (peta, kunci, kp) { return !!peta[kunci] && (!kp || peta[kunci].indexOf('') >= 0); };
   const sah = [], duplikat = [], ralat = [];
   rekod.forEach(function (r) {
     const h = sahkanMurid_(r);
     if (h.ralat) { ralat.push({ baris: r.baris, nama: teks_(r.nama).substring(0, 120), sebab: h.ralat }); return; }
     const m = h.data;
-    const no = m.no_murid.toLowerCase();
-    const nk = kunciNamaKelas_(m.nama, m.kelas);
+    const nk = kunciNamaKelas_(m.nama, m.tahun, m.kelas);
     let sebab = '';
-    if (no) { // ada no. murid: duplicate ikut no. murid
-      if (noSedia[no]) sebab = 'No. murid ' + m.no_murid + ' sudah ada dalam sistem';
-      else if (noTampal[no]) sebab = 'No. murid ' + m.no_murid + ' berulang dalam data tampal';
-    } else {  // tiada no. murid: duplicate ikut nama + kelas
-      if (namaSedia[nk]) sebab = 'Nama dan kelas sama sudah ada dalam sistem';
-      else if (namaTampal[nk]) sebab = 'Nama dan kelas sama berulang dalam data tampal';
-    }
+    if (m.no_kp && kpSedia[m.no_kp]) sebab = 'No. KP sudah ada dalam sistem';
+    else if (m.no_kp && kpTampal[m.no_kp]) sebab = 'No. KP berulang dalam data';
+    else if (samaNama(namaSedia, nk, m.no_kp)) sebab = 'Nama dan kelas sama sudah ada dalam sistem';
+    else if (samaNama(namaTampal, nk, m.no_kp)) sebab = 'Nama dan kelas sama berulang dalam data';
     if (sebab) { duplikat.push({ baris: r.baris, nama: m.nama, sebab: sebab }); return; }
-    if (no) noTampal[no] = true;
-    namaTampal[nk] = true;
+    if (m.no_kp) kpTampal[m.no_kp] = true;
+    catat(namaTampal, nk, m.no_kp);
     sah.push(m);
   });
 
   const hasil = {
     jumlah: rekod.length, bilanganSah: sah.length, bilanganDuplikat: duplikat.length, bilanganRalat: ralat.length,
     duplikat: duplikat.slice(0, 100), ralat: ralat.slice(0, 100),
-    contoh: sah.slice(0, 10).map(function (m) {
-      return { no_murid: m.no_murid, nama: m.nama, jantina: m.jantina, tingkatan: m.tingkatan, kelas: m.kelas };
-    }),
+    contoh: sah.slice(0, 10).map(muridAwam_),
     dimasukkan: 0
   };
   if (data.sahkan !== true || !sah.length) return hasil;
 
-  const digunakan = {};
-  Object.keys(noSedia).forEach(function (k) { digunakan[k] = true; });
-  Object.keys(noTampal).forEach(function (k) { digunakan[k] = true; });
-  const janaNo = penjanaNoMurid_(digunakan);
   const sekarang = new Date();
   hasil.dimasukkan = tambahBaris_('murid', sah.map(function (m) {
-    return { murid_id: id_('M'), no_murid: m.no_murid || janaNo(), nama: m.nama, no_kp: m.no_kp, jantina: m.jantina,
-      tingkatan: m.tingkatan, kelas: m.kelas, status: 'Aktif', created_at: sekarang, is_demo: false };
+    return { murid_id: id_('M'), nama: m.nama, no_kp: m.no_kp, jantina: m.jantina,
+      tahun: m.tahun, kelas: m.kelas, status: 'Aktif', created_at: sekarang, is_demo: false };
   }));
   catatAudit_(konteks.pengguna.pengguna_id, 'import_murid', 'murid', '',
     'dimasukkan=' + hasil.dimasukkan + '; duplicate=' + duplikat.length + '; ralat=' + ralat.length);
   return hasil;
 }
 
-// Tambah (tanpa murid_id) atau kemas kini seorang murid.
 function aksiSimpanMurid_(data, konteks) {
   const id = teks_(data.murid_id);
   const lama = id ? cariMurid_(id) : null;
@@ -1374,19 +1429,26 @@ function aksiSimpanMurid_(data, konteks) {
   const m = h.data;
   const status = teks_(data.status) || (lama ? lama.status : 'Aktif');
   if (STATUS_MURID.indexOf(status) < 0) gagal_('VALIDASI', 'Status tidak sah.');
+  if (m.no_kp && bacaJadual_('murid').some(function (x) {
+    return x.murid_id !== id && String(x.no_kp).replace(/\D/g, '') === m.no_kp;
+  })) gagal_('DUPLICATE', 'No. KP ini sudah digunakan oleh murid lain.');
 
-  const digunakan = {};
-  bacaJadual_('murid').forEach(function (x) {
-    if (x.murid_id !== id) digunakan[String(x.no_murid).toLowerCase()] = true;
-  });
-  if (!m.no_murid) m.no_murid = lama ? lama.no_murid : penjanaNoMurid_(digunakan)();
-  else if (digunakan[m.no_murid.toLowerCase()]) gagal_('DUPLICATE', 'No. murid ' + m.no_murid + ' sudah digunakan.');
-
-  const medan = { no_murid: m.no_murid, nama: m.nama, jantina: m.jantina, tingkatan: m.tingkatan, kelas: m.kelas, status: status };
+  const medan = { nama: m.nama, jantina: m.jantina, tahun: m.tahun, kelas: m.kelas, status: status };
   if (m.no_kp) medan.no_kp = m.no_kp;          // kosong = kekalkan yang sedia ada
   let muridId = id;
   if (lama) {
     kemaskiniBaris_('murid', lama._baris, medan);
+    // Pembetulan tahun/kelas turut membetulkan rekod tahun semasa. Rekod tahun lepas tidak disentuh.
+    if (lama.tahun !== m.tahun || lama.kelas !== m.kelas) {
+      const tahunSemasa = Number(getTetapan_('TAHUN_SEMASA'));
+      const aktiviti = petaIkut_(bacaJadual_('aktiviti'), 'aktiviti_id');
+      const betul = bacaJadual_('penyertaan').filter(function (p) {
+        return p.murid_id === id && p.tahun_murid === lama.tahun && p.kelas_murid === lama.kelas &&
+          aktiviti[p.aktiviti_id] && aktiviti[p.aktiviti_id].tahun === tahunSemasa;
+      });
+      betul.forEach(function (p) { p.tahun_murid = m.tahun; p.kelas_murid = m.kelas; });
+      tulisLajur_('penyertaan', betul, ['tahun_murid', 'kelas_murid']);
+    }
   } else {
     muridId = id_('M');
     medan.murid_id = muridId;
@@ -1395,8 +1457,45 @@ function aksiSimpanMurid_(data, konteks) {
     medan.is_demo = false;
     tambahBaris_('murid', [medan]);
   }
-  catatAudit_(konteks.pengguna.pengguna_id, lama ? 'edit' : 'tambah', 'murid', muridId, 'no_murid=' + m.no_murid);
+  catatAudit_(konteks.pengguna.pengguna_id, lama ? 'edit' : 'tambah', 'murid', muridId, '');
   return { murid: muridAwam_(cariMurid_(muridId)) };
+}
+
+// data: { digit }. Carian No. KP dibuat di pelayan supaya No. KP tidak dihantar ke pelayar.
+function aksiCariKp_(data) {
+  const digit = teks_(data.digit).replace(/\D/g, '');
+  if (digit.length < 4) return { murid_id: [] };
+  return { murid_id: bacaJadual_('murid')
+    .filter(function (m) { return String(m.no_kp || '').replace(/\D/g, '').indexOf(digit) >= 0; })
+    .map(function (m) { return m.murid_id; }) };
+}
+
+// data: { sahkan, tukar_tahun_semasa }. Tahun 1-5 naik satu, Tahun 6 jadi "Tamat", PPKI kekal.
+const NAIK_TAHUN_JARAK_HARI = 180; // halang tekan dua kali
+function aksiNaikTahun_(data, konteks) {
+  const aktif = bacaJadual_('murid').filter(function (m) { return m.status === 'Aktif'; });
+  const ringkas = TAHUN_SENARAI.map(function (t) {
+    return { tahun: t, bilangan: aktif.filter(function (m) { return m.tahun === t; }).length };
+  });
+  const terakhir = teks_(getTetapan_('NAIK_TAHUN_TERAKHIR'));
+  const boleh = !terakhir || (Date.now() - tarikhDari_(terakhir).getTime()) / 86400000 >= NAIK_TAHUN_JARAK_HARI;
+  const semasa = Number(getTetapan_('TAHUN_SEMASA'));
+  const hasil = { ringkas: ringkas, boleh: boleh, terakhir: terakhir, tahun_semasa: semasa, dinaikkan: 0, tamat: 0 };
+  if (data.sahkan !== true) return hasil;
+  if (!boleh) gagal_('VALIDASI', 'Naik Tahun sudah dibuat pada ' + terakhir + '. Ia hanya boleh dibuat sekali setahun.');
+
+  const ubah = aktif.filter(function (m) { return typeof m.tahun === 'number' && m.tahun >= 1 && m.tahun <= 6; });
+  if (!ubah.length) gagal_('VALIDASI', 'Tiada murid aktif untuk dinaikkan.');
+  ubah.forEach(function (m) {
+    if (m.tahun === 6) { m.status = 'Tamat'; hasil.tamat++; }
+    else { m.tahun++; hasil.dinaikkan++; }
+  });
+  tulisLajur_('murid', ubah, ['tahun', 'status']);
+  setTetapan_('NAIK_TAHUN_TERAKHIR', formatTarikh_(new Date(), 'yyyy-MM-dd'), 'Tarikh Naik Tahun terakhir');
+  if (data.tukar_tahun_semasa === true) setTetapan_('TAHUN_SEMASA', String(semasa + 1));
+  hasil.tahun_semasa = Number(getTetapan_('TAHUN_SEMASA'));
+  catatAudit_(konteks.pengguna.pengguna_id, 'edit', 'murid', '', 'naik tahun: dinaikkan=' + hasil.dinaikkan + '; tamat=' + hasil.tamat);
+  return hasil;
 }
 
 function aksiTukarStatusMurid_(data, konteks) {
@@ -1473,6 +1572,75 @@ function aksiSimpanPengguna_(data, konteks) {
   kosongkanGagal_(idHad_(username));
   catatAudit_(konteks.pengguna.pengguna_id, 'tambah', 'pengguna', baharuId, 'username=' + username + '; peranan=' + peranan);
   return { pengguna: penggunaAwam_(cariPenggunaWajib_(baharuId)), kata_laluan_sementara: kata };
+}
+
+const IMPORT_GURU_MAKS = 200;        // baris setiap semakan
+const IMPORT_GURU_SEKALI = 15;       // akaun dicipta setiap panggilan (hash kata laluan mengambil masa)
+
+function janaUsername_(nama, digunakan) {
+  const sambung = ['bin', 'binti', 'bt', 'bte', 'a/l', 'a/p', 'anak'];
+  const gelaran = ['cikgu', 'encik', 'en', 'puan', 'pn', 'cik', 'ustaz', 'ustazah', 'ustad', 'haji', 'hajah', 'hj', 'hjh', 'dr'];
+  const kata = nama.toLowerCase().split(' ')
+    .filter(function (w) { return sambung.indexOf(w) < 0; })
+    .map(function (w) { return w.replace(/[^a-z0-9]/g, ''); })
+    .filter(function (w) { return w && gelaran.indexOf(w) < 0; });
+  let asas = (kata.slice(0, 2).join('.') || 'guru').substring(0, 27);
+  while (asas.length < 3) asas += '1';
+  let u = asas, n = 1;
+  while (digunakan[u]) u = asas + (++n);
+  return u;
+}
+
+// data: { teks, sahkan }. Lajur: Nama (wajib), Username (pilihan), Peranan (pilihan, lalai Guru).
+function aksiImportPengguna_(data, konteks) {
+  if (typeof data.teks !== 'string' || data.teks.length > 100000) gagal_('VALIDASI', 'Data tiada atau terlalu besar.');
+  let baris = data.teks.split(/\r\n|\r|\n/)
+    .map(function (t, i) { return { no: i + 1, sel: t.split('\t'), teks: t }; })
+    .filter(function (b) { return b.teks.trim() !== ''; });
+  if (!baris.length) gagal_('VALIDASI', 'Tiada data.');
+  const kepala = baris[0].sel.map(function (x) { return teks_(x).toLowerCase(); });
+  const cari = function (senarai) { for (let i = 0; i < kepala.length; i++) if (senarai.indexOf(kepala[i]) >= 0) return i; return -1; };
+  let iNama = cari(['nama', 'nama guru', 'nama penuh']), iUser = 1, iPeranan = 2;
+  if (iNama >= 0) { iUser = cari(['username', 'id pengguna']); iPeranan = cari(['peranan', 'role']); baris = baris.slice(1); }
+  else iNama = 0;
+  if (!baris.length) gagal_('VALIDASI', 'Hanya baris tajuk, tiada data guru.');
+  if (baris.length > IMPORT_GURU_MAKS) gagal_('VALIDASI', 'Maksimum ' + IMPORT_GURU_MAKS + ' guru sekali.');
+
+  const digunakan = {}, namaAda = {};
+  bacaJadual_('pengguna').forEach(function (p) { digunakan[p.username] = true; namaAda[String(p.nama).toLowerCase()] = true; });
+  const sah = [], duplikat = [], ralat = [];
+  baris.forEach(function (b) {
+    const nama = kemasNama_(b.sel[iNama]);
+    const gagal = function (senarai, sebab) { senarai.push({ baris: b.no, nama: nama.substring(0, 100), sebab: sebab }); };
+    if (nama.length < 2 || nama.length > 100) return gagal(ralat, 'Nama mesti 2 hingga 100 aksara');
+    const pr = teks_(iPeranan >= 0 ? b.sel[iPeranan] : '').toLowerCase();
+    const peranan = pr === '' || pr === 'guru' ? 'Guru' : (pr === 'admin' ? 'Admin' : '');
+    if (!peranan) return gagal(ralat, 'Peranan mesti Guru atau Admin');
+    let username = teks_(iUser >= 0 ? b.sel[iUser] : '').toLowerCase();
+    if (username && !/^[a-z0-9._]{3,30}$/.test(username)) return gagal(ralat, 'Username tidak sah');
+    if (namaAda[nama.toLowerCase()]) return gagal(duplikat, 'Nama ini sudah ada akaun');
+    if (username && digunakan[username]) return gagal(duplikat, 'Username sudah digunakan');
+    if (!username) username = janaUsername_(nama, digunakan);
+    digunakan[username] = true;
+    namaAda[nama.toLowerCase()] = true;
+    sah.push({ nama: nama, username: username, peranan: peranan });
+  });
+  const hasil = { sah: sah, duplikat: duplikat, ralat: ralat, akaun: [] };
+  if (data.sahkan !== true || !sah.length) return hasil;
+  if (sah.length > IMPORT_GURU_SEKALI) gagal_('VALIDASI', 'Maksimum ' + IMPORT_GURU_SEKALI + ' akaun setiap panggilan.');
+
+  const sekarang = new Date();
+  tambahBaris_('pengguna', sah.map(function (g) {
+    const kata = kataLaluanRawak_(10);
+    const salt = garamBaru_();
+    hasil.akaun.push({ nama: g.nama, username: g.username, peranan: g.peranan, kata_laluan_sementara: kata });
+    return { pengguna_id: id_('P'), nama: g.nama, username: g.username, peranan: g.peranan,
+      password_hash: hashKataLaluan_(kata, salt), salt: salt, wajib_tukar_kata_laluan: true, aktif: true,
+      last_login: '', created_at: sekarang, is_demo: false };
+  }));
+  sah.forEach(function (g) { kosongkanGagal_(idHad_(g.username)); });
+  catatAudit_(konteks.pengguna.pengguna_id, 'tambah', 'pengguna', '', 'pukal: ' + sah.length + ' akaun');
+  return hasil;
 }
 
 function aksiResetKataLaluan_(data, konteks) {
@@ -1718,7 +1886,7 @@ function aksiGetAktiviti_(data, konteks) {
     .filter(function (p) { return p.aktiviti_id === a.aktiviti_id && murid[p.murid_id]; })
     .map(function (p) {
       const m = murid[p.murid_id];
-      return { penyertaan_id: p.penyertaan_id, murid_id: m.murid_id, no_murid: m.no_murid, nama: m.nama, kelas: m.kelas,
+      return { penyertaan_id: p.penyertaan_id, murid_id: m.murid_id, nama: m.nama, kelas: labelKelas_(p.tahun_murid || m.tahun, p.kelas_murid || m.kelas),
         pencapaian: p.pencapaian, catatan: p.catatan, boleh_ubah: bolehUbah_(konteks, p.created_by),
         sijil: sijil[p.penyertaan_id] || [] };
     });
@@ -1805,7 +1973,7 @@ function aksiTambahPenyertaan_(data, konteks) {
     if (!m || m.status !== 'Aktif') { tidakSah.push(m ? m.nama : id.substring(0, 20)); return; }
     if (sudah[id]) { duplikat.push(m.nama); return; }
     sudah[id] = true;
-    baharu.push({ penyertaan_id: id_('N'), aktiviti_id: a.aktiviti_id, murid_id: id, pencapaian: pencapaian, catatan: '',
+    baharu.push({ tahun_murid: m.tahun, kelas_murid: m.kelas, penyertaan_id: id_('N'), aktiviti_id: a.aktiviti_id, murid_id: id, pencapaian: pencapaian, catatan: '',
       created_by: konteks.pengguna.pengguna_id, created_at: sekarang, dipadam: false,
       is_demo: konteks.pengguna.is_demo === true || a.is_demo === true || m.is_demo === true });
   });
@@ -1979,7 +2147,11 @@ function penglibatan_() {
   const murid = petaIkut_(bacaJadual_('murid'), 'murid_id');
   return aktifSahaja_('penyertaan')
     .filter(function (p) { return aktiviti[p.aktiviti_id] && murid[p.murid_id]; })
-    .map(function (p) { return { p: p, a: aktiviti[p.aktiviti_id], m: murid[p.murid_id] }; });
+    .map(function (p) { // tahun dan kelas murid ikut masa penyertaan, bukan kelas terkini
+      const m = murid[p.murid_id];
+      return { p: p, a: aktiviti[p.aktiviti_id],
+        m: p.kelas_murid ? Object.assign({}, m, { tahun: p.tahun_murid, kelas: p.kelas_murid }) : m };
+    });
 }
 
 // { murid_id: { bil, tertinggi } }
@@ -2031,13 +2203,13 @@ function aksiGetMuridProfil_(data, konteks) {
   return { murid: muridAwam_(m), jumlah: senarai.length, peringkat_tertinggi: tertinggi, pecahan: pecahan, penyertaan: senarai };
 }
 
-// data: { tahun, kategori, tingkatan }. Kosong = semua. Peraturan: PRD seksyen 5.
+// data: { tahun, kategori, tahun_murid }. Kosong = semua. Peraturan: PRD seksyen 5.
 function kiraStatistik_(data) {
   const tahun = /^\d{4}$/.test(teks_(data.tahun)) ? Number(teks_(data.tahun)) : 0;
   const kategori = teks_(data.kategori);
-  const tingkatan = /^[1-6]$/.test(teks_(data.tingkatan)) ? Number(teks_(data.tingkatan)) : 0;
+  const tahunMurid = huraiTahun_(data.tahun_murid);
   const rekod = penglibatan_().filter(function (x) {
-    return (!tahun || x.a.tahun === tahun) && (!kategori || x.a.kategori === kategori) && (!tingkatan || x.m.tingkatan === tingkatan);
+    return (!tahun || x.a.tahun === tahun) && (!kategori || x.a.kategori === kategori) && (!tahunMurid || x.m.tahun === tahunMurid);
   });
   const kira = function (senarai) {
     const unik = {};
@@ -2057,9 +2229,9 @@ function kiraStatistik_(data) {
   const tahunAda = {};
   aktiviti.forEach(function (a) { if (a.tahun) tahunAda[a.tahun] = true; });
   tahunAda[getTetapan_('TAHUN_SEMASA')] = true;
-  const muridAktif = bacaJadual_('murid').filter(function (m) { return m.status === 'Aktif' && (!tingkatan || m.tingkatan === tingkatan); });
+  const muridAktif = bacaJadual_('murid').filter(function (m) { return m.status === 'Aktif' && (!tahunMurid || m.tahun === tahunMurid); });
   return {
-    tahun: tahun || '', kategori: kategori, tingkatan: tingkatan || '',
+    tahun: tahun || '', kategori: kategori, tahun_murid: tahunMurid || '',
     peringkat: peringkat, jumlah: kira(rekod),
     jumlah_murid: muridAktif.length,
     jumlah_aktiviti: aktiviti.filter(function (a) { return (!tahun || a.tahun === tahun) && (!kategori || a.kategori === kategori); }).length,
@@ -2087,7 +2259,8 @@ function kiraCarta_(rekod, muridAktif, kira) {
     if (bulan >= 1 && bulan <= 12) bulanan[bulan - 1]++;
     kategori[x.a.kategori] = (kategori[x.a.kategori] || 0) + 1;
     if (x.p.pencapaian !== PENCAPAIAN_WAJIB) pencapaian[x.p.pencapaian] = (pencapaian[x.p.pencapaian] || 0) + 1;
-    kelas[x.m.kelas] = (kelas[x.m.kelas] || 0) + 1;
+    const k = labelKelas_(x.m.tahun, x.m.kelas);
+    kelas[k] = (kelas[k] || 0) + 1;
   });
   const senarai = function (peta, susunan) {
     const kunci = susunan.filter(function (k) { return peta[k]; })
@@ -2100,10 +2273,10 @@ function kiraCarta_(rekod, muridAktif, kira) {
     bulanan: bulanan,
     kategori: senarai(kategori, senaraiAktif_('kategori')),
     pencapaian: senarai(pencapaian, senaraiAktif_('pencapaian')),
-    tahun_murid: [1, 2, 3, 4, 5, 6].map(function (n) {
-      return { label: 'Tahun ' + n,
-        terlibat: kira(ikut(function (x) { return x.m.tingkatan === n; })).murid,
-        jumlah: muridAktif.filter(function (m) { return m.tingkatan === n; }).length };
+    tahun_murid: TAHUN_SENARAI.map(function (n) {
+      return { label: n === 'PPKI' ? 'PPKI' : 'Tahun ' + n,
+        terlibat: kira(ikut(function (x) { return x.m.tahun === n; })).murid,
+        jumlah: muridAktif.filter(function (m) { return m.tahun === n; }).length };
     }),
     kelas: Object.keys(kelas).map(function (k) { return { label: k, nilai: kelas[k] }; })
       .sort(function (a, b) { return b.nilai - a.nilai || a.label.localeCompare(b.label); }).slice(0, 8)
@@ -2122,7 +2295,7 @@ function binaCsv_(baris) {
   return '﻿' + baris.map(function (b) { return b.map(selCsv_).join(','); }).join('\r\n') + '\r\n';
 }
 
-// data: { jenis: 'murid' | 'statistik', tahun, kategori, tingkatan }
+// data: { jenis: 'murid' | 'statistik', tahun, kategori, tahun_murid }
 function aksiEksportCsv_(data, konteks) {
   const jenis = teks_(data.jenis);
   const hariIni = formatTarikh_(new Date(), 'yyyyMMdd');
@@ -2136,17 +2309,17 @@ function aksiEksportCsv_(data, konteks) {
       if (x.p.pencapaian !== PENCAPAIAN_WAJIB) r.pencapaian++;
       r.per[x.a.peringkat] = (r.per[x.a.peringkat] || 0) + 1;
     });
-    baris = [['No. Murid', 'Nama', 'Tahun', 'Kelas', 'Status', 'Jumlah Penyertaan', 'Jumlah Pencapaian'].concat(susunan)];
-    bacaJadual_('murid').sort(function (a, b) { return String(a.kelas).localeCompare(String(b.kelas)) || String(a.nama).localeCompare(String(b.nama)); })
+    baris = [['Nama', 'Tahun', 'Kelas', 'Status', 'Jumlah Penyertaan', 'Jumlah Pencapaian'].concat(susunan)];
+    bacaJadual_('murid').sort(function (a, b) { return String(a.tahun).localeCompare(String(b.tahun)) || String(a.kelas).localeCompare(String(b.kelas)) || String(a.nama).localeCompare(String(b.nama)); })
       .forEach(function (m) {
         const r = kira[m.murid_id] || { jumlah: 0, pencapaian: 0, per: {} };
-        baris.push([m.no_murid, m.nama, m.tingkatan, m.kelas, m.status, r.jumlah, r.pencapaian]
+        baris.push([m.nama, m.tahun, m.kelas, m.status, r.jumlah, r.pencapaian]
           .concat(susunan.map(function (p) { return r.per[p] || 0; })));
       });
     nama = 'penglibatan_murid_' + hariIni + '.csv';
   } else if (jenis === 'statistik') {
     const s = kiraStatistik_(data);
-    baris = [['Tahun', s.tahun || 'Semua'], ['Kategori', s.kategori || 'Semua'], ['Tahun murid', s.tingkatan || 'Semua'], [],
+    baris = [['Tahun', s.tahun || 'Semua'], ['Kategori', s.kategori || 'Semua'], ['Tahun murid', s.tahun_murid || 'Semua'], [],
       ['Peringkat', 'Murid Unik', 'Penyertaan', 'Pencapaian']];
     s.peringkat.forEach(function (p) { baris.push([p.peringkat, p.murid, p.penyertaan, p.pencapaian]); });
     baris.push(['Jumlah', s.jumlah.murid, s.jumlah.penyertaan, s.jumlah.pencapaian]);
@@ -2210,10 +2383,10 @@ function aksiDataLaporan_(data, konteks) {
     const lm = LAPORAN_PERINGKAT_MURID_.indexOf(x.a.peringkat);
     if (lm >= 0) {
       let r = muridPeta[x.m.murid_id];
-      if (!r) { r = muridPeta[x.m.murid_id] = { nama: x.m.nama, kelas: x.m.kelas, peringkat: sifar(LAPORAN_PERINGKAT_MURID_.length) }; murid.push(r); }
+      if (!r) { r = muridPeta[x.m.murid_id] = { nama: x.m.nama, kelas: labelKelas_(x.m.tahun, x.m.kelas), peringkat: sifar(LAPORAN_PERINGKAT_MURID_.length) }; murid.push(r); }
       r.peringkat[lm] = 1;
     }
-    return { bil: i + 1, program: x.a.nama_aktiviti, peringkat: x.a.peringkat, nama: x.m.nama, kelas: x.m.kelas,
+    return { bil: i + 1, program: x.a.nama_aktiviti, peringkat: x.a.peringkat, nama: x.m.nama, kelas: labelKelas_(x.m.tahun, x.m.kelas),
       pencapaian: LAPORAN_LABEL_[x.p.pencapaian] || String(x.p.pencapaian || '').toUpperCase() };
   });
 
