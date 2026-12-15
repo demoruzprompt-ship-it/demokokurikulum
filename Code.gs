@@ -1291,10 +1291,10 @@ function tulisLajur_(nama, rekod, lajur) {
 }
 
 function naikTarafData_() {
-  if (getTetapan_('SKEMA_VERSI') === SKEMA_VERSI) return false;
+  if (getTetapan_('VERSI_SKEMA') === SKEMA_VERSI) return false;
   return denganKunci_(function () {
     TETAPAN_MEMO_ = null;
-    if (getTetapan_('SKEMA_VERSI') === SKEMA_VERSI) return false;
+    if (getTetapan_('VERSI_SKEMA') === SKEMA_VERSI) return false;
     const ss = ss_();
     if (!ss.getSheetByName('murid') || !ss.getSheetByName('penyertaan')) return false;
     namakanSemulaLajur_(ss);
@@ -1314,7 +1314,7 @@ function naikTarafData_() {
     const lama = bacaJadual_('penyertaan').filter(function (x) { return !x.kelas_murid && ikut[x.murid_id]; });
     lama.forEach(function (x) { x.tahun_murid = ikut[x.murid_id].tahun; x.kelas_murid = ikut[x.murid_id].kelas; });
     tulisLajur_('penyertaan', lama, ['tahun_murid', 'kelas_murid']);
-    setTetapan_('SKEMA_VERSI', SKEMA_VERSI, 'Versi susunan data (jangan ubah)');
+    setTetapan_('VERSI_SKEMA', SKEMA_VERSI);
     return true;
   }, 30000);
 }
