@@ -82,7 +82,7 @@ console.log('\n== Naik taraf Sheet versi 2 ==');
 ujian('tab unit dan keahlian dicipta sendiri pada permintaan pertama', () => {
   m.run("(function(){ var ss = ss_(); ss.deleteSheet(ss.getSheetByName('unit')); ss.deleteSheet(ss.getSheetByName('keahlian')); setTetapan_('VERSI_SKEMA', '2'); PETA_MEMO_ = {}; })()");
   eq(sihat(A('listUnit')).unit.length, 0);
-  eq(m.run("getTetapan_('VERSI_SKEMA')"), '3');
+  eq(m.run("getTetapan_('VERSI_SKEMA')"), '4');
 });
 
 console.log('\n' + lulus + ' lulus, ' + gagal + ' gagal');

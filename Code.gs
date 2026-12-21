@@ -40,6 +40,7 @@ const SCHEMA = {
   senarai:    ['jenis','nilai','urutan','aktif'],
   unit:       ['unit_id','komponen','nama','aktif','created_at','is_demo'],
   keahlian:   ['keahlian_id','unit_id','murid_id','sesi','created_at','is_demo'],
+  perjumpaan: ['perjumpaan_id','unit_id','sesi','bil','tarikh_jumpa','masa_mula','masa_tamat','tempat','isi_aktiviti','refleksi','penyemak_nama','penyemak_jawatan','hadir','tidak_hadir','foto1','foto2','created_by','created_at','dipadam','is_demo'],
   tetapan:    ['kunci','nilai','penerangan'],
   log_audit:  ['log_id','masa','pengguna_id','tindakan','objek','objek_id','ringkasan']
 };
@@ -47,11 +48,11 @@ const SCHEMA = {
 // Jenis lajur: menentukan format sel dan cara baca. Lajur tanpa jenis = teks bebas
 // (nama, catatan, dll.) yang diberi awalan ' jika bermula = + - @ (anti formula injection).
 const LAJUR_BOOL = ['wajib_tukar_kata_laluan', 'aktif', 'dipadam', 'is_demo'];
-const LAJUR_NOMBOR = ['tahun', 'tahun_murid', 'saiz_kb', 'urutan', 'sesi'];
-const LAJUR_TARIKH = ['tarikh_mula', 'tarikh_tamat', 'tarikh_surat'];
+const LAJUR_NOMBOR = ['tahun', 'tahun_murid', 'saiz_kb', 'urutan', 'sesi', 'bil'];
+const LAJUR_TARIKH = ['tarikh_mula', 'tarikh_tamat', 'tarikh_surat', 'tarikh_jumpa'];
 const LAJUR_MASA = ['created_at', 'expires_at', 'last_login', 'uploaded_at', 'masa'];
 // Lajur kod/ID: format teks biasa (@) supaya "D001" atau "0123" tidak ditukar oleh Sheets.
-const LAJUR_KOD = ['unit_id', 'keahlian_id', 'pengguna_id', 'username', 'password_hash', 'salt', 'token_hash', 'murid_id',
+const LAJUR_KOD = ['perjumpaan_id', 'masa_mula', 'masa_tamat', 'hadir', 'tidak_hadir', 'foto1', 'foto2', 'unit_id', 'keahlian_id', 'pengguna_id', 'username', 'password_hash', 'salt', 'token_hash', 'murid_id',
   'no_kp', 'kelas', 'kelas_murid', 'aktiviti_id', 'penyertaan_id', 'sijil_id', 'surat_id', 'log_id', 'drive_file_id',
   'no_rujukan', 'created_by', 'uploaded_by', 'objek_id', 'jenis', 'nilai', 'kunci'];
 
@@ -175,7 +176,7 @@ function tukarJenis_(lajur, v) {
 
 // Akaun demo (kata laluannya tertulis dalam kod) hanya boleh melihat rekod demo, tidak pernah data sebenar.
 let HANYA_DEMO_ = false;
-const TAB_BERDEMO_ = ['unit', 'keahlian', 'murid', 'aktiviti', 'penyertaan', 'sijil', 'surat_bskk'];
+const TAB_BERDEMO_ = ['perjumpaan', 'unit', 'keahlian', 'murid', 'aktiviti', 'penyertaan', 'sijil', 'surat_bskk'];
 
 function bacaJadual_(nama) {
   const sh = tab_(nama);
@@ -735,6 +736,7 @@ function muatDemo() {
       }));
     }
     if (!adaDemo_('unit')) muatDemoUnit_(kira, sekarang);
+    if (!adaDemo_('perjumpaan')) muatDemoPerjumpaan_(kira, sekarang);
     setTetapan_('DEMO_DIMUAT', 'YA');
     setTetapan_('DEMO_AKTIF', 'YA');
     return kira;
@@ -952,7 +954,16 @@ const ACTIONS_ = {
   simpanUnit:         { peranan: ['Admin'], tulis: true, fn: aksiSimpanUnit_ },
   tambahAhli:         { peranan: ['Admin'], tulis: true, fn: aksiTambahAhli_ },
   buangAhli:          { peranan: ['Admin'], tulis: true, fn: aksiBuangAhli_ },
-  importKeahlian:     { peranan: ['Admin'], tulis: true, fn: aksiImportKeahlian_ }
+  importKeahlian:     { peranan: ['Admin'], tulis: true, fn: aksiImportKeahlian_ },
+  // Fasa B-D: laporan perjumpaan mingguan (muat naik foto mengambil kunci sendiri)
+  listPerjumpaan:     { peranan: PERANAN_SEMUA, fn: aksiListPerjumpaan_ },
+  getPerjumpaan:      { peranan: PERANAN_SEMUA, fn: aksiGetPerjumpaan_ },
+  simpanPerjumpaan:   { peranan: PERANAN_SEMUA, tulis: true, fn: aksiSimpanPerjumpaan_ },
+  padamPerjumpaan:    { peranan: PERANAN_SEMUA, tulis: true, fn: aksiPadamPerjumpaan_ },
+  uploadFoto:         { peranan: PERANAN_SEMUA, fn: aksiUploadFoto_ },
+  getFoto:            { peranan: PERANAN_SEMUA, fn: aksiGetFoto_ },
+  padamFoto:          { peranan: PERANAN_SEMUA, tulis: true, fn: aksiPadamFoto_ },
+  ringkasanMingguan:  { peranan: ['Admin'], fn: aksiRingkasanMingguan_ }
 };
 
 function gagal_(kod, mesej) {
@@ -1197,7 +1208,7 @@ function catatAudit_(penggunaId, tindakan, objek, objekId, ringkasan) {
 // =====================================================================
 
 const TAHUN_SENARAI = [1, 2, 3, 4, 5, 6, 'PPKI']; // sekolah rendah: Tahun 1-6 dan Pendidikan Khas
-const SKEMA_VERSI = '3';
+const SKEMA_VERSI = '4';
 const STATUS_MURID = ['Aktif', 'Tamat', 'Berpindah'];
 const IMPORT_MAKS_BARIS = 3000;
 const PENCAPAIAN_WAJIB = 'Penyertaan sahaja'; // digunakan dalam kiraan statistik
@@ -1314,6 +1325,7 @@ function naikTarafData_() {
     pastikanTab_(ss, 'penyertaan', SCHEMA.penyertaan, ringkas);
     pastikanTab_(ss, 'unit', SCHEMA.unit, ringkas);
     pastikanTab_(ss, 'keahlian', SCHEMA.keahlian, ringkas);
+    pastikanTab_(ss, 'perjumpaan', SCHEMA.perjumpaan, ringkas);
 
     const murid = bacaJadual_('murid');
     murid.forEach(function (m) { // "4 Bestari" -> kelas "Bestari"
@@ -1755,6 +1767,247 @@ function aksiImportKeahlian_(data, konteks) {
   return hasil;
 }
 
+// ---- Laporan perjumpaan mingguan (Fasa B-D) ----
+// Satu baris bagi setiap perjumpaan. Kehadiran disimpan sebagai senarai ID murid (hadir, tidak_hadir),
+// iaitu gambaran ahli pada hari itu: pertukaran ahli kemudian tidak mengubah laporan lama.
+
+const BIL_PERJUMPAAN_MAKS = 60;
+
+function senaraiId_(v) { return String(v || '').split(' ').filter(Boolean); }
+
+function cariPerjumpaan_(id) {
+  const p = aktifSahaja_('perjumpaan').filter(function (x) { return x.perjumpaan_id === id; })[0];
+  if (!p) gagal_('TIDAK_DIJUMPAI', 'Laporan tidak dijumpai.');
+  return p;
+}
+
+function ringkasPerjumpaan_(p, unit, nama, konteks) {
+  const u = unit[p.unit_id] || {};
+  const hadir = senaraiId_(p.hadir).length;
+  return { perjumpaan_id: p.perjumpaan_id, unit_id: p.unit_id, unit: u.nama || '-', komponen: u.komponen || '-',
+    sesi: p.sesi, bil: p.bil, tarikh: isoTarikh_(p.tarikh_jumpa), tempat: p.tempat, pelapor: nama[p.created_by] || '-',
+    bil_hadir: hadir, bil_ahli: hadir + senaraiId_(p.tidak_hadir).length,
+    bil_foto: (p.foto1 ? 1 : 0) + (p.foto2 ? 1 : 0), boleh_ubah: bolehUbah_(konteks, p.created_by) };
+}
+
+function aksiListPerjumpaan_(data, konteks) {
+  const semasa = sesiSemasa_();
+  const sesi = Number(data.sesi) || semasa;
+  const semua = aktifSahaja_('perjumpaan');
+  const unit = petaIkut_(bacaJadual_('unit'), 'unit_id');
+  const nama = namaPengguna_();
+  const senarai = semua.filter(function (p) { return p.sesi === sesi; })
+    .map(function (p) { return ringkasPerjumpaan_(p, unit, nama, konteks); });
+  senarai.sort(function (a, b) { return b.tarikh.localeCompare(a.tarikh) || a.unit.localeCompare(b.unit); });
+  const adaSesi = {};
+  adaSesi[semasa] = true;
+  semua.forEach(function (p) { adaSesi[p.sesi] = true; });
+  return { sesi: sesi, sesi_semasa: semasa, senarai_sesi: Object.keys(adaSesi).map(Number).sort().reverse(), perjumpaan: senarai };
+}
+
+function aksiGetPerjumpaan_(data, konteks) {
+  const p = cariPerjumpaan_(teks_(data.perjumpaan_id));
+  const unit = petaIkut_(bacaJadual_('unit'), 'unit_id');
+  const murid = petaIkut_(bacaJadual_('murid'), 'murid_id');
+  const ahli = [];
+  [[p.hadir, true], [p.tidak_hadir, false]].forEach(function (k) {
+    senaraiId_(k[0]).forEach(function (id) {
+      if (!murid[id]) return;
+      const m = muridAwam_(murid[id]);
+      ahli.push({ murid_id: id, nama: m.nama, tahun: m.tahun, kelas: m.kelas, hadir: k[1] });
+    });
+  });
+  ahli.sort(function (a, b) { return String(a.tahun).localeCompare(String(b.tahun)) || a.kelas.localeCompare(b.kelas) || a.nama.localeCompare(b.nama); });
+  const r = ringkasPerjumpaan_(p, unit, namaPengguna_(), konteks);
+  r.masa_mula = p.masa_mula; r.masa_tamat = p.masa_tamat;
+  r.isi_aktiviti = p.isi_aktiviti; r.refleksi = p.refleksi;
+  r.penyemak_nama = p.penyemak_nama; r.penyemak_jawatan = p.penyemak_jawatan;
+  r.foto = [!!p.foto1, !!p.foto2];
+  r.ahli = ahli;
+  return r;
+}
+
+function masaSah_(v) {
+  const m = teks_(v);
+  return /^([01]\d|2[0-3]):[0-5]\d$/.test(m) ? m : '';
+}
+
+function teksHad_(v, min, maks, label) {
+  const t = String(v === undefined || v === null ? '' : v).replace(/\r\n?/g, '\n').trim();
+  if (t.length < min || t.length > maks) gagal_('VALIDASI', label + (min ? ' mesti ' + min + ' hingga ' + maks + ' aksara.' : ' melebihi ' + maks + ' aksara.'));
+  return t;
+}
+
+function aksiSimpanPerjumpaan_(data, konteks) {
+  const id = teks_(data.perjumpaan_id);
+  const lama = id ? cariPerjumpaan_(id) : null;
+  if (lama) pastikanPemilik_(konteks, lama.created_by);
+  const unit = cariUnit_(lama ? lama.unit_id : teks_(data.unit_id));
+  if (!lama && !unit.aktif) gagal_('VALIDASI', 'Unit ini tidak aktif.');
+  const sesi = lama ? lama.sesi : sesiSemasa_();
+
+  const bil = Number(data.bil);
+  if (!(bil >= 1 && bil <= BIL_PERJUMPAAN_MAKS && Math.floor(bil) === bil)) gagal_('VALIDASI', 'Perjumpaan ke- mesti nombor 1 hingga ' + BIL_PERJUMPAAN_MAKS + '.');
+  const tarikh = tarikhSah_(data.tarikh);
+  if (!tarikh) gagal_('VALIDASI', 'Sila isi tarikh perjumpaan.');
+  const mula = masaSah_(data.masa_mula), tamat = masaSah_(data.masa_tamat);
+  if (!mula || !tamat) gagal_('VALIDASI', 'Sila isi masa mula dan masa tamat.');
+  if (tamat <= mula) gagal_('VALIDASI', 'Masa tamat mesti selepas masa mula.');
+  const tempat = teksHad_(data.tempat, 2, 100, 'Tempat');
+  const isi = teksHad_(data.isi_aktiviti, 3, 3000, 'Aktiviti');
+  const refleksi = teksHad_(data.refleksi, 0, 2000, 'Refleksi');
+  const penyemak = teksHad_(data.penyemak_nama, 0, 100, 'Nama penyemak');
+  const jawatan = teksHad_(data.penyemak_jawatan, 0, 100, 'Jawatan penyemak');
+
+  if (aktifSahaja_('perjumpaan').some(function (x) {
+    return x.unit_id === unit.unit_id && x.sesi === sesi && x.bil === bil && x.perjumpaan_id !== id;
+  })) gagal_('DUPLICATE', 'Laporan perjumpaan ke-' + bil + ' untuk ' + unit.nama + ' sudah ada.');
+
+  const murid = petaIkut_(bacaJadual_('murid'), 'murid_id');
+  const roster = lama ? senaraiId_(lama.hadir).concat(senaraiId_(lama.tidak_hadir))
+    : ahliSesi_(sesi).filter(function (k) { return k.unit_id === unit.unit_id && murid[k.murid_id] && murid[k.murid_id].status === 'Aktif'; })
+      .map(function (k) { return k.murid_id; });
+  if (!roster.length) gagal_('VALIDASI', 'Unit ini belum ada ahli. Minta admin masukkan ahli dahulu.');
+  const tiada = {};
+  (Array.isArray(data.tidak_hadir) ? data.tidak_hadir : []).forEach(function (x) { tiada[String(x)] = true; });
+
+  const rekod = { bil: bil, tarikh_jumpa: tarikhDari_(tarikh), masa_mula: mula, masa_tamat: tamat, tempat: tempat,
+    isi_aktiviti: isi, refleksi: refleksi, penyemak_nama: penyemak, penyemak_jawatan: jawatan,
+    hadir: roster.filter(function (x) { return !tiada[x]; }).join(' '),
+    tidak_hadir: roster.filter(function (x) { return tiada[x]; }).join(' ') };
+  let baharu = id;
+  if (lama) {
+    kemaskiniBaris_('perjumpaan', lama._baris, rekod);
+  } else {
+    baharu = id_('P');
+    rekod.perjumpaan_id = baharu; rekod.unit_id = unit.unit_id; rekod.sesi = sesi;
+    rekod.created_by = konteks.pengguna.pengguna_id; rekod.created_at = new Date(); rekod.dipadam = false;
+    rekod.is_demo = konteks.pengguna.is_demo === true || roster.every(function (x) { return murid[x] && murid[x].is_demo === true; });
+    tambahBaris_('perjumpaan', [rekod]);
+  }
+  catatAudit_(konteks.pengguna.pengguna_id, lama ? 'kemaskini' : 'cipta', 'perjumpaan', baharu, unit.nama + ' ke-' + bil);
+  return { perjumpaan_id: baharu };
+}
+
+function aksiPadamPerjumpaan_(data, konteks) {
+  const p = cariPerjumpaan_(teks_(data.perjumpaan_id));
+  pastikanPemilik_(konteks, p.created_by);
+  kemaskiniBaris_('perjumpaan', p._baris, { dipadam: true });
+  catatAudit_(konteks.pengguna.pengguna_id, 'padam', 'perjumpaan', p.perjumpaan_id, '');
+  return { dipadam: true };
+}
+
+function lajurFoto_(slot) {
+  if (Number(slot) !== 1 && Number(slot) !== 2) gagal_('VALIDASI', 'Setiap laporan hanya ada dua ruang foto.');
+  return 'foto' + Number(slot);
+}
+
+function aksiUploadFoto_(data, konteks) {
+  const id = teks_(data.perjumpaan_id);
+  const lajur = lajurFoto_(data.slot);
+  pastikanPemilik_(konteks, cariPerjumpaan_(id).created_by);
+  const f = sahkanFail_(data);
+  if (f.mime.indexOf('image/') !== 0) gagal_('VALIDASI', 'Foto mesti JPG atau PNG.');
+  const cap = formatTarikh_(new Date(), 'yyyyMMddHHmmss');
+  return denganKunci_(function () {
+    const p = cariPerjumpaan_(id);
+    const demo = konteks.pengguna.is_demo === true || p.is_demo === true;
+    const fail = simpanKeDrive_(f, 'FOTO_' + id + '_' + Number(data.slot) + '_' + cap + '.' + f.ext, 'FOLDER_UTAMA_ID', 'Foto ' + p.sesi, demo);
+    const ubah = {};
+    ubah[lajur] = fail.getId();
+    kemaskiniBaris_('perjumpaan', p._baris, ubah);
+    catatAudit_(konteks.pengguna.pengguna_id, 'muat_naik', 'perjumpaan', id, lajur);
+    return { disimpan: true };
+  }, 30000);
+}
+
+function aksiGetFoto_(data) {
+  const p = cariPerjumpaan_(teks_(data.perjumpaan_id));
+  const idFail = p[lajurFoto_(data.slot)];
+  if (!idFail) gagal_('TIDAK_DIJUMPAI', 'Tiada foto.');
+  let blob;
+  try {
+    const fail = DriveApp.getFileById(idFail);
+    if (fail.isTrashed()) throw new Error('dalam trash');
+    blob = fail.getBlob();
+  } catch (e) { gagal_('TIDAK_DIJUMPAI', 'Foto tiada dalam Drive. Hubungi admin.'); }
+  return { mime_type: blob.getContentType(), kandungan: Utilities.base64Encode(blob.getBytes()) };
+}
+
+function aksiPadamFoto_(data, konteks) {
+  const p = cariPerjumpaan_(teks_(data.perjumpaan_id));
+  pastikanPemilik_(konteks, p.created_by);
+  const ubah = {};
+  ubah[lajurFoto_(data.slot)] = '';
+  kemaskiniBaris_('perjumpaan', p._baris, ubah);   // fail Drive kekal
+  catatAudit_(konteks.pengguna.pengguna_id, 'padam', 'perjumpaan', p.perjumpaan_id, 'foto');
+  return { dipadam: true };
+}
+
+// Ringkasan admin bagi satu minggu (Isnin hingga Ahad) dan keseluruhan sesi
+function aksiRingkasanMingguan_(data) {
+  const tarikh = tarikhSah_(data.tarikh) || formatTarikh_(new Date(), 'yyyy-MM-dd');
+  const d = new Date(tarikh + 'T00:00:00Z');
+  const hari = function (n) { return new Date(d.getTime() + n * 86400000).toISOString().slice(0, 10); };
+  const keIsnin = -((d.getUTCDay() + 6) % 7);
+  const dari = hari(keIsnin), hingga = hari(keIsnin + 6);
+  const sesi = sesiSemasa_();
+  const aktif = petaIkut_(bacaJadual_('murid').filter(function (m) { return m.status === 'Aktif'; }), 'murid_id');
+  const bilAhli = {};
+  ahliSesi_(sesi).forEach(function (k) { if (aktif[k.murid_id]) bilAhli[k.unit_id] = (bilAhli[k.unit_id] || 0) + 1; });
+  const ikutUnit = {};
+  aktifSahaja_('perjumpaan').forEach(function (p) {
+    if (p.sesi === sesi) (ikutUnit[p.unit_id] = ikutUnit[p.unit_id] || []).push(p);
+  });
+  const unit = bacaJadual_('unit').filter(function (u) { return u.aktif; }).map(function (u) {
+    let hadir = 0, jumlah = 0, minggu = 0, akhir = '';
+    (ikutUnit[u.unit_id] || []).forEach(function (p) {
+      const h = senaraiId_(p.hadir).length, t = isoTarikh_(p.tarikh_jumpa);
+      hadir += h; jumlah += h + senaraiId_(p.tidak_hadir).length;
+      if (t >= dari && t <= hingga) minggu++;
+      if (t > akhir) akhir = t;
+    });
+    return { unit_id: u.unit_id, unit: u.nama, komponen: u.komponen, bil_ahli: bilAhli[u.unit_id] || 0,
+      bil_laporan: (ikutUnit[u.unit_id] || []).length, peratus: jumlah ? Math.round(hadir * 100 / jumlah) : null,
+      terakhir: akhir, minggu_ini: minggu };
+  });
+  unit.sort(function (a, b) {
+    return KOMPONEN_UNIT.indexOf(a.komponen) - KOMPONEN_UNIT.indexOf(b.komponen) || a.unit.localeCompare(b.unit);
+  });
+  return { sesi: sesi, tarikh: tarikh, dari: dari, hingga: hingga, unit: unit };
+}
+
+// Laporan demo: tiga minggu terakhir; sebahagian unit sengaja belum hantar minggu ini
+function muatDemoPerjumpaan_(kira, sekarang) {
+  const sesi = sesiSemasa_();
+  const sedia = {};
+  bacaJadual_('perjumpaan').forEach(function (p) { sedia[p.unit_id + '|' + p.sesi] = true; });
+  const muridDemo = petaIkut_(bacaJadual_('murid').filter(function (m) { return m.is_demo === true && m.status === 'Aktif'; }), 'murid_id');
+  const ahli = ahliSesi_(sesi).filter(function (k) { return muridDemo[k.murid_id]; });
+  const BAHAN = [
+    ['Taklimat tahunan, pemilihan jawatankuasa dan pengenalan aktiviti.', 'Murid memberi kerjasama yang baik.'],
+    ['Latihan asas mengikut kumpulan kecil.', 'Sebahagian murid perlu bimbingan tambahan.'],
+    ['Latihan lanjutan dan permainan berpasukan.', 'Objektif tercapai. Murid aktif dan bersemangat.']
+  ];
+  const rekod = [];
+  bacaJadual_('unit').filter(function (u) { return u.is_demo === true; }).forEach(function (u, i) {
+    if (sedia[u.unit_id + '|' + sesi]) return;
+    const roster = ahli.filter(function (k) { return k.unit_id === u.unit_id; }).map(function (k) { return k.murid_id; });
+    if (!roster.length) return;
+    BAHAN.forEach(function (b, j) {
+      if (j === 2 && i % 3 === 2) return;
+      const tiada = function (x, n) { return (n + i + j) % 7 === 0; };
+      rekod.push({ perjumpaan_id: 'P-demo' + p4_(i * 3 + j + 1), unit_id: u.unit_id, sesi: sesi, bil: j + 1,
+        tarikh_jumpa: tarikhDari_(formatTarikh_(new Date(sekarang.getTime() - (2 - j) * 7 * 86400000), 'yyyy-MM-dd')),
+        masa_mula: '14:00', masa_tamat: '15:30', tempat: 'Dewan Sekolah', isi_aktiviti: b[0], refleksi: b[1],
+        penyemak_nama: 'Cikgu Penyelaras (Demo)', penyemak_jawatan: 'Penolong Kanan Kokurikulum',
+        hadir: roster.filter(function (x, n) { return !tiada(x, n); }).join(' '), tidak_hadir: roster.filter(tiada).join(' '),
+        foto1: '', foto2: '', created_by: DEMO_PENGGUNA[i % 2][0], created_at: sekarang, dipadam: false, is_demo: true });
+    });
+  });
+  kira.perjumpaan = tambahBaris_('perjumpaan', rekod);
+}
+
 // ---- Data demo unit ----
 
 function muatDemoUnit_(kira, sekarang) {
@@ -1783,6 +2036,9 @@ function kosongkanDemoUnit_(dipadam) {
   const buang = ahli.filter(function (k) { return k.is_demo === true || muridDemo[k.murid_id]; });
   const diguna = {};
   ahli.forEach(function (k) { if (buang.indexOf(k) < 0) diguna[k.unit_id] = true; });
+  const jumpa = bacaJadual_('perjumpaan');
+  jumpa.forEach(function (p) { if (p.is_demo !== true && !p.dipadam) diguna[p.unit_id] = true; });
+  dipadam.perjumpaan = padamBaris_('perjumpaan', jumpa.filter(function (p) { return p.is_demo === true; }).map(function (p) { return p._baris; }));
   const unitDemo = bacaJadual_('unit').filter(function (u) { return u.is_demo === true; });
   unitDemo.filter(function (u) { return diguna[u.unit_id]; }).forEach(function (u) { kemaskiniBaris_('unit', u._baris, { is_demo: false }); });
   dipadam.keahlian = padamBaris_('keahlian', buang.map(function (k) { return k._baris; }));
