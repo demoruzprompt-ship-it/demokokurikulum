@@ -362,6 +362,7 @@ const IKON = {
   menu: "M4 6h16M4 12h16M4 18h16",
   amaran: "M12 3l10 18H2zM12 10v5M12 18h.01",
   tambah: "M12 5v14M5 12h14",
+  unit: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z",
   laporan: "M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"
 };
 function ikon(nama) {
@@ -458,6 +459,7 @@ const MENU = [
   { id: "dashboard", hash: "#/dashboard", label: "Dashboard", ikon: "rumah", skrin: "S-02", fasa: 1 },
   { id: "aktiviti", hash: "#/aktiviti", label: "Aktiviti", ikon: "kalendar", skrin: "S-03", fasa: 3 },
   { id: "murid", hash: "#/murid", label: "Murid", ikon: "murid", skrin: "S-08", fasa: 2 },
+  { id: "unit", hash: "#/unit", label: "Unit", ikon: "unit", skrin: "S-16", fasa: 9 },
   { id: "statistik", hash: "#/statistik", label: "Statistik", ikon: "carta", skrin: "S-10", fasa: 5, admin: true },
   { id: "laporan", hash: "#/laporan", label: "Laporan", ikon: "laporan", skrin: "S-15", fasa: 7, admin: true },
   { id: "urus-murid", hash: "#/urus-murid", label: "Urus Murid", ikon: "muatnaik", skrin: "S-11", fasa: 2, admin: true },
@@ -501,6 +503,7 @@ function render() {
       dashboard: skrinDashboard,
       aktiviti: () => !a ? skrinAktiviti() : a === "baru" ? skrinBorangAktiviti() : b === "edit" ? skrinBorangAktiviti(a) : b === "tambah" ? skrinTambahMurid(a) : skrinButiranAktiviti(a),
       murid: () => a ? skrinProfilMurid(a) : skrinMurid(),
+      unit: () => a ? skrinButiranUnit(a) : skrinUnit(),
       statistik: skrinStatistik, laporan: skrinLaporan, "urus-murid": skrinUrusMurid, "urus-guru": skrinUrusGuru, tetapan: skrinTetapan
     };
     isi = SKRIN[menu.id]();
@@ -994,6 +997,163 @@ function skrinUrusMurid() {
         h("label", { for: "tampal", class: "sr-only" }, "Data murid dari Excel"), kotak, h("div", { style: "margin-top:8px" }, semak)),
       hasil),
     h("h2", { style: "margin-top:24px" }, "Senarai murid"), senarai.el);
+}
+
+/* ===== S-16 Unit kokurikulum ===== */
+// Templat diisi awal dengan murid aktif: sekolah hanya perlu isi lajur unit.
+async function templatKeahlian() {
+  const [d, lm] = await Promise.all([api("listUnit"), api("listMurid")]);
+  const ExcelJS = await muatExcelJS(), wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet("Keahlian", { views: [{ state: "frozen", ySplit: 1 }] });
+  ws.columns = [["ID", 16], ["Nama", 40], ["Tahun", 8], ["Kelas", 16], ...d.komponen.map((k) => [k, 24])]
+    .map(([header, width]) => ({ header, width, style: { numFmt: "@" } }));
+  ws.getRow(1).font = { bold: true };
+  const nama = {};
+  d.unit.forEach((u) => { nama[u.unit_id] = u; });
+  const murid = lm.murid.filter((m) => m.status === "Aktif").sort((a, b) =>
+    String(a.tahun).localeCompare(String(b.tahun)) || a.kelas.localeCompare(b.kelas) || a.nama.localeCompare(b.nama));
+  murid.forEach((m) => {
+    const unit = (d.keahlian[m.murid_id] || []).map((id) => nama[id]).filter(Boolean);
+    ws.addRow([m.murid_id, m.nama, String(m.tahun), m.kelas, ...d.komponen.map((k) => (unit.find((u) => u.komponen === k) || { nama: "" }).nama)]);
+  });
+  d.komponen.forEach((k, i) => {
+    const senarai = d.unit.filter((u) => u.komponen === k && u.aktif && !/[",]/.test(u.nama)).map((u) => u.nama).join(",");
+    if (!senarai || senarai.length > 250) return;   // had senarai Excel; nama masih boleh ditaip
+    for (let r = 2; r <= murid.length + 1; r++) ws.getCell(r, 5 + i).dataValidation = { type: "list", allowBlank: true, formulae: ['"' + senarai + '"'] };
+  });
+  const panduan = wb.addWorksheet("Panduan");
+  panduan.getColumn(1).width = 90;
+  ["Isi nama unit pada tiga lajur terakhir. Jangan ubah lajur ID dan tajuk.",
+    "Nama unit baharu boleh ditaip; unit akan dicipta semasa import. Ejaan mesti sama bagi unit yang sama.",
+    "Sel kosong tidak mengubah keahlian murid. Seorang murid hanya satu unit bagi setiap komponen."].forEach((x) => panduan.addRow([x]));
+  await simpanBuku(wb, "keahlian_unit.xlsx");
+}
+
+function borangUnit(u, komponen, selepas) {
+  const nama = medan("u-nama", "Nama unit", { type: "text", maxlength: 60, value: u ? u.nama : "", placeholder: "cth Pengakap" });
+  const komp = u ? null : pilihan("u-komp", "Komponen", komponen, komponen[0]);
+  const status = u ? pilihan("u-aktif", "Status", [["1", "Aktif"], ["0", "Tidak aktif"]], u.aktif ? "1" : "0") : null;
+  const ralat = h("div", { class: "kotak ralat", role: "alert", hidden: true });
+  const simpanBtn = butang("Simpan", async () => {
+    ralat.hidden = true; simpanBtn.disabled = true;
+    try {
+      await api("simpanUnit", { unit_id: u ? u.unit_id : "", komponen: komp ? komp.input.value : "", nama: nama.input.value,
+        aktif: status ? status.input.value === "1" : true });
+      d.close(); toast("Unit disimpan."); selepas();
+    } catch (err) { ralat.textContent = mesejRalat(err); ralat.hidden = false; }
+    finally { simpanBtn.disabled = false; }
+  });
+  const d = modal(u ? "Edit Unit" : "Tambah Unit", h("div", {}, komp ? komp.el : null, nama.el, status ? status.el : null, ralat),
+    [butang("Batal", () => d.close(), "sekunder"), simpanBtn]);
+}
+
+function importKeahlian(selepas) {
+  const hasil = h("div", { "aria-live": "polite" });
+  const butiran = (p) => [
+    h("div", { class: "ringkasan" }, lencana(p.tambah + " keahlian baharu", "ok"), lencana(p.pindah + " pindah unit", p.pindah ? "amaran" : ""),
+      lencana(p.sama + " tiada perubahan"), lencana(p.bilanganRalat + " ralat", p.bilanganRalat ? "bahaya" : "")),
+    p.unitBaharu.length ? h("p", {}, "Unit baharu akan dicipta: " + p.unitBaharu.map((u) => u.nama + " (" + u.komponen + ")").join(", ") + ". Semak ejaannya.") : null,
+    senaraiMasalah("Ralat", p.ralat, p.bilanganRalat)];
+  const fail = pilihFailExcel(async (teks) => {
+    hasil.replaceChildren(h("div", { class: "memuat" }, "Memuatkan..."));
+    let p;
+    try { p = await api("importKeahlian", { teks }, 120000); }
+    catch (err) { hasil.replaceChildren(); throw err; }
+    const imp = butang("Import " + (p.tambah + p.pindah) + " keahlian", () => denganButang(imp, async () => {
+      const r = await api("importKeahlian", { teks, sahkan: true }, 180000);
+      hasil.replaceChildren(h("div", { class: "kotak info", role: "status" },
+        r.tambah + " keahlian ditambah, " + r.pindah + " dipindahkan, " + r.bilanganRalat + " baris ralat."));
+      toast("Keahlian diimport.");
+      selepas();
+    }));
+    hasil.replaceChildren(...[...butiran(p), p.tambah + p.pindah ? imp : null].filter(Boolean));
+  });
+  const templat = butang("Muat Turun Templat", () => denganButang(templat, templatKeahlian), "sekunder");
+  return h("div", { class: "kad" }, h("h2", {}, "Import ahli dari Excel"),
+    h("p", { class: "muted" }, "1. Muat turun templat (senarai murid sudah diisi). 2. Isi nama unit. 3. Pilih fail, semak, kemudian Import."),
+    h("div", { class: "tindakan" }, templat),
+    h("div", { class: "medan", style: "max-width:420px;margin-top:12px" }, fail), hasil);
+}
+
+function skrinUnit() {
+  const admin = state.me.peranan === "Admin";
+  const bekas = h("div", {});
+  let komponen = [];
+  function muat() {
+    muatKe(bekas, () => api("listUnit"), (d) => {
+      komponen = d.komponen;
+      return h("div", {}, h("p", { class: "caption" }, "Keahlian sesi " + d.sesi + ". " + Object.keys(d.keahlian).length + " daripada " + d.jumlah_murid + " murid aktif sudah mempunyai unit."),
+        d.komponen.map((k) => {
+          const unit = d.unit.filter((u) => u.komponen === k && (admin || u.aktif));
+          const t = jadual([
+            { label: "Unit", isih: (u) => u.nama, papar: (u) => h("a", { href: "#/unit/" + u.unit_id }, u.nama) },
+            { label: "Ahli", isih: (u) => u.bil_ahli, papar: (u) => String(u.bil_ahli) },
+            { label: "Status", papar: (u) => lencana(u.aktif ? "Aktif" : "Tidak aktif", u.aktif ? "ok" : "") }
+          ], "Belum ada unit.");
+          t.tetapkan(unit);
+          return h("section", {}, h("h2", { class: "seksyen" }, k), t.el);
+        }));
+    });
+  }
+  muat();
+  return h("div", {},
+    tajukHalaman("Unit", "Badan beruniform, kelab & persatuan, sukan & permainan.",
+      admin ? butang("Tambah Unit", () => borangUnit(null, komponen.length ? komponen : ["Badan Beruniform", "Kelab & Persatuan", "Sukan & Permainan"], muat), "sekunder") : null),
+    admin ? importKeahlian(muat) : null, bekas);
+}
+
+function pilihAhli(unit, ahli, selepas) {
+  api("listMurid").then((lm) => {
+    const sudah = new Set(ahli.map((m) => m.murid_id));
+    const calon = lm.murid.filter((m) => m.status === "Aktif" && !sudah.has(m.murid_id));
+    const dipilih = new Set();
+    const HAD = 60;
+    let kelas = "", cocok = () => true;
+    const senaraiEl = h("div", { class: "pilih-senarai" }), kira = h("p", { class: "caption", "aria-live": "polite" });
+    const simpanBtn = butang("Tambah", () => denganButang(simpanBtn, async () => {
+      const r = await api("tambahAhli", { unit_id: unit.unit_id, murid_ids: [...dipilih] }, 60000);
+      d.close(); toast(r.ditambah + " ditambah, " + r.dipindah + " dipindahkan."); selepas();
+    }));
+    function lukis() {
+      const s = calon.filter((m) => cocok(m) && (!kelas || labelKelas(m) === kelas));
+      senaraiEl.replaceChildren(...s.slice(0, HAD).map((m) => h("label", { class: "semak" },
+        h("input", { type: "checkbox", checked: dipilih.has(m.murid_id), onchange: (e) => { if (e.target.checked) dipilih.add(m.murid_id); else dipilih.delete(m.murid_id); kira.textContent = dipilih.size + " dipilih."; } }),
+        h("span", {}, m.nama, h("span", { class: "caption" }, " • " + labelKelas(m))))));
+      kira.textContent = dipilih.size + " dipilih." + (s.length > HAD ? " Menunjukkan " + HAD + " daripada " + s.length + "; tapis kelas atau cari nama." : "");
+    }
+    const cari = h("input", { class: "input", type: "search", placeholder: "Cari nama atau No. KP", "aria-label": "Cari murid" });
+    cocok = carianMurid(cari, () => lukis());
+    const pKelas = penapis("Tapis kelas", [["", "Semua kelas"], ...susunUnik(calon.map(labelKelas))], "", (v) => { kelas = v; lukis(); });
+    lukis();
+    const d = modal("Tambah ahli " + unit.nama, h("div", {}, h("p", { class: "caption" }, "Murid yang sudah berada dalam unit lain bagi komponen ini akan dipindahkan."),
+      h("div", { class: "alat dua" }, cari, pKelas), senaraiEl, kira), [butang("Batal", () => d.close(), "sekunder"), simpanBtn]);
+  }).catch((err) => toast(mesejRalat(err), "ralat"));
+}
+
+function skrinButiranUnit(id) {
+  const admin = state.me.peranan === "Admin";
+  const bekas = h("div", {});
+  function muat() {
+    muatKe(bekas, () => api("getUnit", { unit_id: id }), (d) => {
+      const u = d.unit;
+      const lajur = [
+        { label: "Nama", isih: (m) => m.nama, papar: (m) => h("a", { href: "#/murid/" + m.murid_id }, m.nama) },
+        { label: "Tahun", isih: (m) => m.tahun, papar: (m) => String(m.tahun) },
+        { label: "Kelas", isih: (m) => m.kelas, papar: (m) => m.kelas }
+      ];
+      if (admin) lajur.push({ label: "Tindakan", papar: (m) => butang("Keluarkan", () => sahkan("Keluarkan ahli", "Keluarkan " + m.nama + " daripada " + u.nama + "?", "Keluarkan", false, async () => {
+        await api("buangAhli", { unit_id: id, murid_id: m.murid_id }); toast("Ahli dikeluarkan."); muat();
+      }), "sekunder kecil", { "aria-label": "Keluarkan " + m.nama }) });
+      const t = jadual(lajur, "Belum ada ahli untuk sesi " + d.sesi + ".");
+      t.tetapkan(d.ahli);
+      return h("div", {},
+        tajukHalaman(u.nama, u.komponen + " • sesi " + d.sesi + " • " + u.bil_ahli + " ahli" + (u.aktif ? "" : " • tidak aktif"),
+          admin ? h("div", { class: "tindakan" }, butang("Edit Unit", () => borangUnit(u, [u.komponen], muat), "sekunder"), butang("Tambah Ahli", () => pilihAhli(u, d.ahli, muat))) : null),
+        t.el);
+    });
+  }
+  muat();
+  return h("div", {}, pautanKembali("#/unit", "Senarai unit"), bekas);
 }
 
 /* ===== S-12 Urus Guru ===== */

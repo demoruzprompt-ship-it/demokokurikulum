@@ -20,6 +20,8 @@ const SCHEMA = {
   sijil: ['sijil_id','penyertaan_id','jenis_sijil','nama_fail','drive_file_id','mime_type','saiz_kb','uploaded_by','uploaded_at','dipadam','is_demo'],
   surat_bskk: ['surat_id','aktiviti_id','tajuk_surat','no_rujukan','tarikh_surat','nama_fail','drive_file_id','mime_type','saiz_kb','uploaded_by','uploaded_at','dipadam','is_demo'],
   senarai: ['jenis','nilai','urutan','aktif'],
+  unit: ['unit_id','komponen','nama','aktif','created_at','is_demo'],
+  keahlian: ['keahlian_id','unit_id','murid_id','sesi','created_at','is_demo'],
   tetapan: ['kunci','nilai','penerangan'],
   log_audit: ['log_id','masa','pengguna_id','tindakan','objek','objek_id','ringkasan']
 };
@@ -53,10 +55,10 @@ const t0 = Date.now();
 const r1 = m.run('setupSystem()');
 console.log('  (masa jalan di mock: ' + (Date.now() - t0) + ' ms)');
 
-ujian('10 tab wujud dan Sheet1 kosong dibuang', () => {
+ujian('12 tab wujud dan Sheet1 kosong dibuang', () => {
   const nama = m.spreadsheet.getSheets().map(s => s.getName()).sort();
   deq(nama, Object.keys(SCHEMA).sort());
-  eq(r1.ringkas.dicipta.length, 10);
+  eq(r1.ringkas.dicipta.length, 12);
 });
 ujian('header setiap tab sama dengan SCHEMA BSD 6.2', () => {
   Object.keys(SCHEMA).forEach(t => deq(header(m, t), SCHEMA[t], t));
@@ -114,7 +116,7 @@ ujian('senarai di-seed (21 baris) dan tetapan lengkap 13 kunci dengan nilai awal
   deq(s.filter(x => x.jenis === 'peringkat').sort((a, b) => a.urutan - b.urutan).map(x => x.nilai), PERINGKAT);
   const t = m.jadual('tetapan'); eq(t.length, 13);
   eq(m.tetapan('NAMA_SEKOLAH'), 'SK WAKANDA'); eq(m.tetapan('SESI_JAM'), '8'); eq(m.tetapan('MAKS_SAIZ_MB'), '5');
-  eq(m.tetapan('VERSI_SKEMA'), '2'); eq(m.tetapan('DEMO_DIMUAT'), 'YA'); eq(m.tetapan('DEMO_AKTIF'), 'YA');
+  eq(m.tetapan('VERSI_SKEMA'), '3'); eq(m.tetapan('DEMO_DIMUAT'), 'YA'); eq(m.tetapan('DEMO_AKTIF'), 'YA');
   eq(m.tetapan('TAHUN_SEMASA'), String(new Date(Date.now() + 8 * 3600e3).getUTCFullYear()));
 });
 ujian('admin awal: kata laluan 12 aksara dipapar sekali, hanya hash disimpan, wajib tukar', () => {
@@ -251,8 +253,8 @@ const idDemo1 = [m.tetapan('DEMO_SIJIL_FILE_ID'), m.tetapan('DEMO_SURAT_FILE_ID'
 const adminAsal = m.jadual('pengguna').filter(p => p.username === 'admin')[0];
 const r2 = m.run('setupSystem()');
 ujian('tiada data berganda: kiraan semua tab sama', () => eq(JSON.stringify(kiraan(m)), sebelum));
-ujian('tiada tab baharu; semua 10 tab dilaporkan sedia ada', () => {
-  eq(m.spreadsheet.getSheets().length, 10); eq(r2.ringkas.dicipta.length, 0); eq(r2.ringkas.sedia.length, 10);
+ujian('tiada tab baharu; semua 12 tab dilaporkan sedia ada', () => {
+  eq(m.spreadsheet.getSheets().length, 12); eq(r2.ringkas.dicipta.length, 0); eq(r2.ringkas.sedia.length, 12);
 });
 ujian('admin tidak dijana semula; kata laluan tidak dipapar; hash sama', () => {
   eq(r2.kataLaluanAdmin, null);
