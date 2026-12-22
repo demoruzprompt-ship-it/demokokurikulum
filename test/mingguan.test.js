@@ -56,6 +56,12 @@ ujian('guru lain tidak boleh ubah atau padam; pemilik dan admin boleh; ahli keka
   const d = sihat(A('getPerjumpaan', { perjumpaan_id: id }));
   eq(d.tempat, 'Dewan'); eq(d.bil_ahli, ahli.length); eq(d.bil_hadir, ahli.length);
 });
+ujian('aktiviti utama dan sisipan PIKeBM disimpan dan dibaca semula', () => {
+  sihat(G1('simpanPerjumpaan', borang({ perjumpaan_id: id, objektif: 'Pertandingan mewarna', sisipan: 'Nilai murni' })));
+  const d = sihat(A('getPerjumpaan', { perjumpaan_id: id }));
+  eq(d.objektif, 'Pertandingan mewarna'); eq(d.sisipan, 'Nilai murni');
+  tolak(G1('simpanPerjumpaan', borang({ perjumpaan_id: id, objektif: 'x'.repeat(301) })), 'VALIDASI');
+});
 ujian('formula dalam teks tidak ditulis sebagai formula', () => {
   sihat(G1('simpanPerjumpaan', borang({ bil: 12, tempat: '=HYPERLINK("x")', isi_aktiviti: '+cmd' })));
   eq(m.log.formulaDitulis.length, 0);
@@ -99,7 +105,7 @@ console.log('\n== Naik taraf Sheet versi 3 ==');
 ujian('tab perjumpaan dicipta sendiri pada permintaan pertama', () => {
   m.run("(function(){ var ss = ss_(); ss.deleteSheet(ss.getSheetByName('perjumpaan')); setTetapan_('VERSI_SKEMA', '3'); PETA_MEMO_ = {}; })()");
   eq(sihat(A('listPerjumpaan', {})).perjumpaan.length, 0);
-  eq(m.run("getTetapan_('VERSI_SKEMA')"), '4');
+  eq(m.run("getTetapan_('VERSI_SKEMA')"), '5');
 });
 
 console.log('\n' + lulus + ' lulus, ' + gagal + ' gagal');

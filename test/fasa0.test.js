@@ -22,7 +22,7 @@ const SCHEMA = {
   senarai: ['jenis','nilai','urutan','aktif'],
   unit: ['unit_id','komponen','nama','aktif','created_at','is_demo'],
   keahlian: ['keahlian_id','unit_id','murid_id','sesi','created_at','is_demo'],
-  perjumpaan: ['perjumpaan_id','unit_id','sesi','bil','tarikh_jumpa','masa_mula','masa_tamat','tempat','isi_aktiviti','refleksi','penyemak_nama','penyemak_jawatan','hadir','tidak_hadir','foto1','foto2','created_by','created_at','dipadam','is_demo'],
+  perjumpaan: ['perjumpaan_id','unit_id','sesi','bil','tarikh_jumpa','masa_mula','masa_tamat','tempat','isi_aktiviti','refleksi','penyemak_nama','penyemak_jawatan','hadir','tidak_hadir','foto1','foto2','created_by','created_at','dipadam','is_demo','objektif','sisipan'],
   tetapan: ['kunci','nilai','penerangan'],
   log_audit: ['log_id','masa','pengguna_id','tindakan','objek','objek_id','ringkasan']
 };
@@ -117,7 +117,7 @@ ujian('senarai di-seed (21 baris) dan tetapan lengkap 13 kunci dengan nilai awal
   deq(s.filter(x => x.jenis === 'peringkat').sort((a, b) => a.urutan - b.urutan).map(x => x.nilai), PERINGKAT);
   const t = m.jadual('tetapan'); eq(t.length, 13);
   eq(m.tetapan('NAMA_SEKOLAH'), 'SK WAKANDA'); eq(m.tetapan('SESI_JAM'), '8'); eq(m.tetapan('MAKS_SAIZ_MB'), '5');
-  eq(m.tetapan('VERSI_SKEMA'), '4'); eq(m.tetapan('DEMO_DIMUAT'), 'YA'); eq(m.tetapan('DEMO_AKTIF'), 'YA');
+  eq(m.tetapan('VERSI_SKEMA'), '5'); eq(m.tetapan('DEMO_DIMUAT'), 'YA'); eq(m.tetapan('DEMO_AKTIF'), 'YA');
   eq(m.tetapan('TAHUN_SEMASA'), String(new Date(Date.now() + 8 * 3600e3).getUTCFullYear()));
 });
 ujian('admin awal: kata laluan 12 aksara dipapar sekali, hanya hash disimpan, wajib tukar', () => {

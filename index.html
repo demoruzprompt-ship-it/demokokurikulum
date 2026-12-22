@@ -252,20 +252,25 @@ h3 { font-weight: 700; }
 .login-kad h1 { color: var(--navy); }
 .logo-mini { width: 96px; height: auto; margin-bottom: 12px; }
 
-@media (min-width: 1100px) {
+.sidebar .lipat { display: none; }
+@media screen and (min-width: 1024px) {
+  :root { --sisi: 232px; }
+  body.menu-kecil { --sisi: 72px; }
   .hamburger, .tirai, .sidebar .pengguna-mobil { display: none !important; }
   .topbar .pengguna { display: flex; font-weight: 600; }
-  .topbar { left: max(16px, calc(50% - 616px)); right: max(16px, calc(50% - 616px)); top: 12px; }
-  .sidebar { transform: none; top: 86px; bottom: auto; left: max(16px, calc(50% - 616px)); right: max(16px, calc(50% - 616px)); width: auto; padding: 6px; overflow-x: auto; flex-direction: row; }
-  .nav { display: flex; align-items: center; justify-content: center; gap: 2px; width: 100%; }
-  .nav a, .nav button { width: auto; flex: none; min-height: 40px; padding: 6px 14px; gap: 8px; font-size: 14px; white-space: nowrap; }
-  .nav .pemisah { width: 1px; height: 24px; margin: 0 6px; }
-  /* Tukar kata laluan dan log keluar: ikon sahaja supaya muat satu baris */
-  .nav .pemisah ~ * { font-size: 0; gap: 0; padding: 6px 10px; }
-  .kandungan { padding-top: 168px; }
-  /* Tutup kandungan yang diskrol di belakang menu */
-  .kandungan::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 144px; background: #E2EDFF; z-index: 15; }
-  #toasts { top: 150px; }
+  .topbar { left: 12px; right: 12px; top: 12px; }
+  .sidebar { transform: none; top: 86px; bottom: 12px; left: 12px; width: var(--sisi); padding: 12px 8px; overflow-x: hidden; transition: width .2s; }
+  .sidebar .nav { display: flex; flex-direction: column; gap: 2px; flex: 1 0 auto; }
+  .sidebar .nav .pemisah { margin-top: auto; }
+  .sidebar .lipat { display: flex; align-items: center; gap: 12px; flex: none; min-height: 40px; width: 100%; margin-bottom: 8px; padding: 8px 16px; border: 0; border-radius: 999px; background: var(--info-bg); color: var(--primary); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+  .nav a, .nav button { flex: none; white-space: nowrap; }
+  .menu-kecil .sidebar .nav a, .menu-kecil .sidebar .nav button, .menu-kecil .sidebar .lipat { justify-content: center; gap: 0; padding-left: 0; padding-right: 0; }
+  .menu-kecil .sidebar .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .menu-kecil .sidebar .lipat .ikon { transform: scaleX(-1); }
+  .kandungan { margin-left: calc(var(--sisi) + 12px); padding-top: 104px; transition: margin-left .2s; }
+  /* Tutup kandungan yang diskrol di belakang bar atas */
+  .kandungan::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 80px; background: #E2EDFF; z-index: 15; }
+  #toasts { top: 88px; }
 }
 /* Carta */
 .grid-carta { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin-top: 16px; }
@@ -327,33 +332,70 @@ h3 { font-weight: 700; }
 .senarai-hadir { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 0 16px; }
 .pratonton-foto, .foto-laporan img { max-width: 100%; border-radius: 12px; }
 .pratonton-foto { max-height: 180px; margin-top: 8px; }
-.kertas { background: var(--surface); border-radius: 24px; box-shadow: var(--shadow); padding: 32px; max-width: 800px; margin: 0 auto; }
-.kertas h2, .kertas .tengah { text-align: center; }
-.kertas h3 { margin-top: 20px; border-bottom: 2px solid var(--primary); padding-bottom: 4px; }
-.kertas .teks-panjang { white-space: pre-wrap; overflow-wrap: anywhere; }
-.senarai-nama { columns: 2; column-gap: 24px; padding-left: 20px; margin: 0; }
+/* Helaian laporan (A4), ikut reka bentuk rasmi laporan perjumpaan mingguan */
+.helaian { position: relative; isolation: isolate; overflow: hidden; display: flex; flex-direction: column; max-width: 794px; min-height: 1122px; margin: 0 auto; box-shadow: var(--shadow); color: #000; font-family: Arial, Helvetica, sans-serif; font-size: 14.5px; line-height: 1.35;
+  background: linear-gradient(135deg, transparent 55%, rgba(0,0,0,.035) 55% 70%, transparent 70%), linear-gradient(45deg, transparent 30%, rgba(0,0,0,.025) 30% 48%, transparent 48%), #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.helaian * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.helaian h2, .helaian h3, .helaian p, .helaian ol, .helaian dl, .helaian dd { margin: 0; color: inherit; font-family: inherit; letter-spacing: normal; }
+.lap-atas { position: relative; display: flex; align-items: center; gap: 24px; min-height: 96px; padding: 10px 150px 10px 22px; background: #fff; border-top: 8px solid #e30613; border-bottom: 9px solid transparent; border-image: linear-gradient(90deg, #5a0004, #e30613 40%, #ff1a26 60%, #a5000b) 1; border-width: 8px 0 9px; border-style: solid; }
+.lap-atas img { width: 64px; height: 76px; object-fit: contain; flex: none; }
+.helaian .lap-atas h2 { font-size: 21px; font-weight: 700; text-align: left; text-transform: uppercase; }
+.lap-atas p { font-size: 11px; text-transform: uppercase; }
+.lap-hias { position: absolute; top: 0; right: 0; width: 170px; height: 100%; }
+.lap-hias::before { content: ""; position: absolute; inset: 0; background: #2b0000; clip-path: polygon(0 0, 9% 0, 69% 100%, 60% 100%); }
+.lap-hias::after { content: ""; position: absolute; inset: 0; background: #8a0f0a; clip-path: polygon(17% 0, 100% 0, 100% 100%, 77% 100%); }
+.helaian .lap-tajuk { border: 0; padding: 8px 24px; background: linear-gradient(90deg, #7a0004, #a3000a 50%, #7a0004); color: #fff; text-align: center; font-size: 22px; font-weight: 700; line-height: 1.2; text-transform: uppercase; overflow-wrap: anywhere; }
+.lap-info { position: relative; display: flex; justify-content: space-between; gap: 16px; padding: 12px 28px 16px; background: rgba(208, 215, 230, .55); border-bottom: 5px solid #5c5c60; }
+.helaian .lap-info dl { display: grid; grid-template-columns: 162px 1fr; align-content: start; row-gap: 1px; min-width: 0; flex: 1; }
+.lap-info dt { font-weight: 700; }
+.lap-info dd { overflow-wrap: anywhere; }
+.lap-info dd::before { content: ": "; }
+.lap-peratus { align-self: flex-start; flex: none; width: 108px; padding: 14px 4px 16px; background: #7d0b0e; color: #fff; text-align: center; font-weight: 700; font-size: 13px; }
+.lap-peratus strong { display: block; margin-top: 10px; font-size: 20px; }
+.lap-utama { padding: 10px 28px; min-height: 72px; background: rgba(233, 190, 194, .45); }
+.helaian h3 { border: 0; padding: 0; font-size: 14.5px; font-weight: 700; }
+.lap-utama p, .lap-blok p { padding-left: 2px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.lap-blok { padding: 10px 24px; }
+.helaian .lap-blok ol { padding-left: 20px; }
+.lap-blok li { margin-bottom: 8px; overflow-wrap: anywhere; }
+.lap-blok li:last-child { margin-bottom: 0; }
+.foto-laporan { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; margin: 0 8px; padding: 7px 10px 8px; border-top: 4px solid #6b6b6e; border-bottom: 4px solid #6b6b6e; }
+.helaian .foto-laporan img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 0; }
+.lap-tandatangan { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; margin-top: auto; padding: 14px 20px 18px; break-inside: avoid; }
+.lap-tandatangan > div { overflow-wrap: anywhere; }
+.lap-tandatangan > div:last-child { padding-left: 34px; }
+.lap-tandatangan p.nama { margin-top: 44px; font-weight: 700; }
+.lap-tandatangan p { text-transform: uppercase; }
+.lap-tandatangan p.label { text-transform: none; font-weight: 700; }
+.lap-kaki { padding: 9px 16px; background: #8a0006; border-top: 4px solid #b0000b; color: #fff; text-align: center; font-style: italic; font-size: 13px; }
+.senarai-nama { columns: 2; column-gap: 24px; padding-left: 20px; margin: 0 0 12px; }
 .senarai-nama li { break-inside: avoid; overflow-wrap: anywhere; }
-.foto-laporan { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.foto-laporan img { width: 100%; max-height: 320px; object-fit: contain; }
-.tandatangan { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; margin-top: 56px; break-inside: avoid; }
-.tandatangan div { border-top: 1px solid var(--text); padding-top: 8px; overflow-wrap: anywhere; }
 @media (max-width: 767px) {
   .tiga, .dua-lajur, .foto-laporan { grid-template-columns: 1fr; }
   .senarai-nama { columns: 1; }
-  .kertas { padding: 16px; }
-  .tandatangan { gap: 12px; }
 }
-@page { size: A4; margin: 14mm; }
+@media screen and (max-width: 767px) {
+  .helaian { min-height: 0; font-size: 13px; }
+  .lap-atas { gap: 12px; padding: 12px 40px 12px 12px; }
+  .lap-atas img { width: 44px; height: 52px; }
+  .helaian .lap-atas h2 { font-size: 15px; }
+  .lap-hias { width: 70px; }
+  .helaian .lap-tajuk { font-size: 17px; padding: 12px; }
+  .lap-info { flex-direction: column; padding: 14px 16px; }
+  .helaian .lap-info dl { grid-template-columns: 118px 1fr; }
+  .lap-utama, .lap-blok { padding: 14px 16px; }
+  .lap-tandatangan { gap: 12px; padding: 24px 16px; }
+  .lap-tandatangan > div:last-child { padding-left: 0; }
+}
+@page { size: A4; margin: 0; }
 @media print {
   .topbar, .sidebar, .tirai, #toasts, .tak-cetak, .privasi, dialog { display: none !important; }
   body { background: #fff; font-size: 12px; }
   .kandungan { padding: 0; }
-  .kertas { box-shadow: none; border-radius: 0; padding: 0; max-width: none; }
-  .senarai-nama { columns: 2; }
-  .foto-laporan { grid-template-columns: 1fr 1fr; }
-  .foto-laporan img { max-height: 70mm; }
-  .foto-laporan, h3 { break-inside: avoid; }
-  h3 { break-after: avoid; }
+  .kandungan { margin: 0; }
+  .kandungan-dalam { max-width: none; }
+  .helaian { width: 210mm; max-width: none; min-height: 296mm; box-shadow: none; }
+  .foto-laporan, .lap-blok li { break-inside: avoid; }
 }
 </style>
 </head>
@@ -396,6 +438,7 @@ const IKON = {
   kunci: "M21 2l-2 2m-7.6 7.6a5.5 5.5 0 1 1-7.8 7.8 5.5 5.5 0 0 1 7.8-7.8zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4",
   keluar: "M9 4H5v16h4M16 8l4 4-4 4M20 12H9",
   menu: "M4 6h16M4 12h16M4 18h16",
+  lipat: "M11 7l-5 5 5 5M18 7l-5 5 5 5",
   amaran: "M12 3l10 18H2zM12 10v5M12 18h.01",
   tambah: "M12 5v14M5 12h14",
   unit: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z",
@@ -564,15 +607,35 @@ function focusTajuk() {
   if (t) { t.setAttribute("tabindex", "-1"); t.focus({ preventScroll: true }); }
 }
 
+// Pilihan menu kecil/besar diingati pada peranti ini
+const KUNCI_MENU = "menu-kecil";
+try { if (localStorage.getItem(KUNCI_MENU) === "1") document.body.classList.add("menu-kecil"); } catch (e) { /* storan disekat */ }
+function butangLipat() {
+  const label = h("span", { class: "label" });
+  const b = h("button", { type: "button", class: "lipat", "aria-controls": "sidebar" }, ikon("lipat"), label);
+  const lukis = () => {
+    const kecil = document.body.classList.contains("menu-kecil");
+    label.textContent = kecil ? "Besarkan menu" : "Kecilkan menu";
+    b.title = label.textContent; b.setAttribute("aria-expanded", String(!kecil));
+  };
+  b.addEventListener("click", () => {
+    const kecil = document.body.classList.toggle("menu-kecil");
+    try { localStorage.setItem(KUNCI_MENU, kecil ? "1" : "0"); } catch (e) { /* storan disekat */ }
+    lukis();
+  });
+  lukis();
+  return b;
+}
+
 function shell(isi, idAktif) {
   const me = state.me;
   const terhad = me.wajib_tukar_kata_laluan;   // dipaksa tukar kata laluan: menu disembunyikan
   const senarai = MENU.filter((m) => !m.admin || me.peranan === "Admin");
   const nav = h("nav", { class: "nav", "aria-label": "Menu utama" },
-    terhad ? null : senarai.map((m) => h("a", { href: m.hash, onclick: tutupLaci, "aria-current": m.id === idAktif ? "page" : null }, ikon(m.ikon), m.label)),
+    terhad ? null : senarai.map((m) => h("a", { href: m.hash, onclick: tutupLaci, "aria-current": m.id === idAktif ? "page" : null, title: m.label }, ikon(m.ikon), h("span", { class: "label" }, m.label))),
     terhad ? null : h("div", { class: "pemisah" }),
-    terhad ? null : h("a", { href: "#/tukar-kata-laluan", onclick: tutupLaci, "aria-current": idAktif === "tukar-kata-laluan" ? "page" : null, title: "Tukar Kata Laluan", "aria-label": "Tukar Kata Laluan" }, ikon("kunci"), "Tukar Kata Laluan"),
-    h("button", { type: "button", onclick: logKeluar, title: "Log Keluar", "aria-label": "Log Keluar" }, ikon("keluar"), "Log Keluar"));
+    terhad ? null : h("a", { href: "#/tukar-kata-laluan", onclick: tutupLaci, "aria-current": idAktif === "tukar-kata-laluan" ? "page" : null, title: "Tukar Kata Laluan", "aria-label": "Tukar Kata Laluan" }, ikon("kunci"), h("span", { class: "label" }, "Tukar Kata Laluan")),
+    h("button", { type: "button", onclick: logKeluar, title: "Log Keluar", "aria-label": "Log Keluar" }, ikon("keluar"), h("span", { class: "label" }, "Log Keluar")));
 
   const hamburger = h("button", { class: "hamburger", type: "button", "aria-label": "Buka menu", "aria-expanded": "false", "aria-controls": "sidebar",
     onclick: (e) => {
@@ -584,7 +647,7 @@ function shell(isi, idAktif) {
     h("header", { class: "topbar" }, terhad ? null : hamburger,
       h("div", { class: "sekolah" }, me.nama_sekolah || "Dashboard Kokurikulum"),
       h("div", { class: "pengguna" }, h("span", {}, me.nama), h("span", { class: "lencana " + (me.peranan === "Admin" ? "admin" : "") }, me.peranan))),
-    h("aside", { class: "sidebar", id: "sidebar" }, nav,
+    h("aside", { class: "sidebar", id: "sidebar" }, butangLipat(), nav,
       h("div", { class: "pengguna-mobil caption" }, me.nama + " (" + me.peranan + ")")),
     h("div", { class: "tirai", onclick: tutupLaci }),
     h("main", { class: "kandungan" }, h("div", { class: "kandungan-dalam" }, isi)));
@@ -1681,8 +1744,10 @@ function skrinBorangPerjumpaan(id) {
       input.value = nilai || "";
       return { input: input, el: h("div", { class: "medan" }, h("label", { for: nama }, label, wajib ? h("span", { class: "wajib", "aria-hidden": "true" }, " *") : ""), input) };
     };
-    const isi = kawasan("p-isi", "Aktiviti dijalankan", 3000, p.isi_aktiviti, true);
-    const refleksi = kawasan("p-refleksi", "Refleksi / catatan", 2000, p.refleksi, false);
+    const objektif = medan("p-objektif", "Aktiviti utama / objektif / agenda", { type: "text", maxlength: "300", value: p.objektif || "" }, null, false);
+    const sisipan = medan("p-sisipan", "Sisipan PIKeBM", { type: "text", maxlength: "200", value: p.sisipan || "" }, null, false);
+    const isi = kawasan("p-isi", "Pengisian aktiviti (satu langkah setiap baris)", 3000, p.isi_aktiviti, true);
+    const refleksi = kawasan("p-refleksi", "Refleksi / penambahbaikan / impak / ulasan", 2000, p.refleksi, false);
     const penyemak = medan("p-penyemak", "Nama penyemak", { type: "text", maxlength: "100", value: p.penyemak_nama || "" }, null, false);
     const jawatan = medan("p-jawatan", "Jawatan penyemak", { type: "text", maxlength: "100", value: p.penyemak_jawatan || "" }, null, false);
     const foto = [ruangFoto(1, !!(p.foto && p.foto[0])), ruangFoto(2, !!(p.foto && p.foto[1]))];
@@ -1695,7 +1760,7 @@ function skrinBorangPerjumpaan(id) {
         if (!dimuat) throw { mesej: "Senarai ahli belum dimuatkan. Pilih unit semula." };
         const r = await api("simpanPerjumpaan", { perjumpaan_id: id, unit_id: id ? p.unit_id : unitEl.input.value,
           bil: Number(bil.input.value), tarikh: tarikh.input.value, masa_mula: mula.input.value, masa_tamat: tamat.input.value,
-          tempat: tempat.input.value, isi_aktiviti: isi.input.value, refleksi: refleksi.input.value,
+          tempat: tempat.input.value, objektif: objektif.input.value, sisipan: sisipan.input.value, isi_aktiviti: isi.input.value, refleksi: refleksi.input.value,
           penyemak_nama: penyemak.input.value, penyemak_jawatan: jawatan.input.value, tidak_hadir: [...tiada] }, 60000);
         // Laporan sudah tersimpan: kegagalan foto tidak membatalkannya
         let gagalFoto = "";
@@ -1711,13 +1776,51 @@ function skrinBorangPerjumpaan(id) {
     return h("form", { onsubmit: (e) => e.preventDefault(), novalidate: true },
       h("div", { class: "kad borang" },
         id ? h("p", {}, h("strong", {}, p.unit)) : unitEl.el,
-        h("div", { class: "dua-lajur" }, bil.el, tarikh.el, mula.el, tamat.el), tempat.el, isi.el, refleksi.el),
+        h("div", { class: "dua-lajur" }, bil.el, tarikh.el, mula.el, tamat.el), tempat.el, sisipan.el, objektif.el, isi.el, refleksi.el),
       h("div", { class: "kad borang" }, h("h2", {}, "Kehadiran"), h("p", { class: "caption" }, "Semua ditanda hadir. Buang tanda bagi murid yang tidak hadir."), kira, senarai),
       h("div", { class: "kad borang" }, h("h2", {}, "Foto dan semakan"), h("div", { class: "dua-lajur" }, foto[0].el, foto[1].el, penyemak.el, jawatan.el)),
       ralat, simpan);
   });
   return h("div", {}, pautanKembali(id ? "#/mingguan/" + id : "#/mingguan", id ? "Kembali ke laporan" : "Senarai laporan"),
     tajukHalaman(id ? "Edit Laporan" : "Laporan Baharu"), bekas);
+}
+
+// Kepala dan cogan kata helaian laporan (demo: alamat rekaan)
+const KEPALA_LAPORAN = { alamat: ["Jalan Vibranium 1,", "00000 Bandar Wakanda,", "Malaysia"], moto: "Pendidikan Berkualiti, Insan Terdidik, Negara Sejahtera" };
+const BULAN_PENUH = ["JANUARI", "FEBRUARI", "MAC", "APRIL", "MEI", "JUN", "JULAI", "OGOS", "SEPTEMBER", "OKTOBER", "NOVEMBER", "DISEMBER"];
+function tarikhPenuh(iso) { const [t, b, h_] = String(iso || "").split("-"); return h_ ? Number(h_) + " " + BULAN_PENUH[Number(b) - 1] + " " + t : "-"; }
+function masaPapar(m) {
+  const [j, min] = String(m || "").split(":").map(Number);
+  if (isNaN(min)) return "-";
+  return (j % 12 || 12) + "." + String(min).padStart(2, "0") + " " + (j < 12 ? "pagi" : j < 14 ? "tengah hari" : j < 19 ? "petang" : "malam");
+}
+
+function helaianLaporan(p, fotoEl, bilFoto) {
+  const peratus = p.bil_ahli ? (p.bil_hadir * 100 / p.bil_ahli).toFixed(1) + "%" : "-";
+  const langkah = String(p.isi_aktiviti || "").split("\n").map((b) => b.replace(/^\s*(\d+[.)]|[-\u2022*])\s+/, "").trim()).filter(Boolean);
+  const baris = (label, nilai) => [h("dt", {}, label), h("dd", {}, nilai)];
+  const tandatangan = (label, nama, jawatan) => h("div", {}, h("p", { class: "label" }, label), h("p", { class: "nama" }, nama || "\u00a0"),
+    jawatan ? h("p", {}, jawatan) : null, h("p", {}, p.unit));
+  return h("article", { class: "helaian" },
+    h("header", { class: "lap-atas" },
+      h("img", { src: "logo-sekolah.png", alt: "Logo sekolah" }),
+      h("div", {}, h("h2", {}, state.me.nama_sekolah || ""), KEPALA_LAPORAN.alamat.map((a) => h("p", {}, a))),
+      h("div", { class: "lap-hias", "aria-hidden": "true" })),
+    h("h2", { class: "lap-tajuk" }, "Laporan Perjumpaan Mingguan", h("br"), p.unit + " Kali Ke-" + p.bil),
+    h("div", { class: "lap-info" },
+      h("dl", {},
+        baris("TARIKH", tarikhPenuh(p.tarikh)), baris("TEMPAT", String(p.tempat || "").toUpperCase()),
+        baris("MASA", masaPapar(p.masa_mula) + " - " + masaPapar(p.masa_tamat)),
+        baris("KEHADIRAN", p.bil_hadir + "/" + p.bil_ahli), baris("SISIPAN PIKeBM", p.sisipan || "")),
+      h("div", { class: "lap-peratus" }, "KEHADIRAN", h("strong", {}, peratus))),
+    h("div", { class: "lap-utama" }, h("h3", {}, "AKTIVITI UTAMA/OBJEKTIF/AGENDA:"), h("p", {}, p.objektif || "-")),
+    h("div", { class: "lap-blok" }, h("h3", {}, "PENGISIAN AKTIVITI:"), h("ol", {}, langkah.map((b) => h("li", {}, b)))),
+    bilFoto ? fotoEl : null,
+    h("div", { class: "lap-blok" }, h("h3", {}, "REFLEKSI/PENAMBAHBAIKAN/IMPAK/ULASAN:"), h("p", {}, p.refleksi || "-")),
+    h("div", { class: "lap-tandatangan" },
+      tandatangan("Disediakan oleh:", p.pelapor, "Guru Penasihat"),
+      tandatangan("Disemak oleh:", p.penyemak_nama, p.penyemak_jawatan)),
+    h("footer", { class: "lap-kaki" }, "\u201c" + KEPALA_LAPORAN.moto.toUpperCase() + "\u201d"));
 }
 
 function skrinPerjumpaan(id) {
@@ -1741,7 +1844,6 @@ function skrinPerjumpaan(id) {
       })).then(() => { cetak.disabled = false; cetak.textContent = "Cetak / Simpan PDF"; });
     }
     document.title = "Laporan " + p.unit + " ke-" + p.bil + " (" + p.tarikh + ")";   // jadi nama fail PDF
-    const baris = (label, nilai) => [h("dt", {}, label), h("dd", {}, nilai)];
     return h("div", {},
       h("div", { class: "tajuk-halaman baris-tajuk tak-cetak" }, h("h1", {}, p.unit + " \u2022 ke-" + p.bil),
         h("div", { class: "tindakan" },
@@ -1750,21 +1852,11 @@ function skrinPerjumpaan(id) {
             await api("padamPerjumpaan", { perjumpaan_id: id }); toast("Laporan dipadam."); location.hash = "#/mingguan";
           }), "sekunder") : null,
           cetak)),
-      h("article", { class: "kertas" },
-        h("p", { class: "tengah" }, h("strong", {}, state.me.nama_sekolah || "")),
-        h("h2", {}, "Laporan Perjumpaan Kokurikulum " + p.sesi),
-        h("dl", { class: "butiran" },
-          baris("Unit", p.unit), baris("Komponen", p.komponen), baris("Perjumpaan ke-", String(p.bil)),
-          baris("Tarikh", tarikhPapar(p.tarikh)), baris("Masa", p.masa_mula + " \u2013 " + p.masa_tamat), baris("Tempat", p.tempat),
-          baris("Kehadiran", p.bil_hadir + " daripada " + p.bil_ahli + (p.bil_ahli ? " (" + Math.round(p.bil_hadir * 100 / p.bil_ahli) + "%)" : ""))),
-        h("h3", {}, "Aktiviti dijalankan"), h("p", { class: "teks-panjang" }, p.isi_aktiviti),
-        h("h3", {}, "Refleksi / catatan"), h("p", { class: "teks-panjang" }, p.refleksi || "-"),
-        bilFoto ? [h("h3", {}, "Foto"), fotoEl] : null,
+      helaianLaporan(p, fotoEl, bilFoto),
+      h("div", { class: "kad tak-cetak seksyen" },
+        h("h2", {}, "Senarai kehadiran"), h("p", { class: "caption" }, "Untuk rujukan sahaja; tidak dicetak dalam laporan."),
         h("h3", {}, "Tidak hadir (" + tidakHadir.length + ")"), nama(tidakHadir),
-        h("h3", {}, "Hadir (" + hadir.length + ")"), nama(hadir),
-        h("div", { class: "tandatangan" },
-          h("div", {}, "Disediakan oleh", h("br"), h("strong", {}, p.pelapor)),
-          h("div", {}, "Disemak oleh", h("br"), h("strong", {}, p.penyemak_nama || ""), p.penyemak_jawatan ? [h("br"), p.penyemak_jawatan] : null))));
+        h("h3", {}, "Hadir (" + hadir.length + ")"), nama(hadir)));
   });
   return h("div", {}, h("div", { class: "tak-cetak" }, pautanKembali("#/mingguan", "Senarai laporan")), bekas);
 }

@@ -103,7 +103,7 @@ ujian('Sheet versi lama: tingkatan jadi tahun, kelas dibersihkan, rekod penyerta
     setTetapan_('VERSI_SKEMA', '1'); PETA_MEMO_ = {};
   })()`);
   const l = sihat(s.A('listMurid')).murid;   // permintaan pertama menaik taraf
-  eq(s.m.run("getTetapan_('VERSI_SKEMA')"), '4');
+  eq(s.m.run("getTetapan_('VERSI_SKEMA')"), '5');
   const d1 = l.filter((x) => x.murid_id === 'M-demo0001')[0];
   eq(d1.tahun, 1); eq(d1.kelas, 'Amanah'); eq(l.length, 30);
   const p = s.m.jadual('penyertaan');

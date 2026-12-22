@@ -40,7 +40,7 @@ const SCHEMA = {
   senarai:    ['jenis','nilai','urutan','aktif'],
   unit:       ['unit_id','komponen','nama','aktif','created_at','is_demo'],
   keahlian:   ['keahlian_id','unit_id','murid_id','sesi','created_at','is_demo'],
-  perjumpaan: ['perjumpaan_id','unit_id','sesi','bil','tarikh_jumpa','masa_mula','masa_tamat','tempat','isi_aktiviti','refleksi','penyemak_nama','penyemak_jawatan','hadir','tidak_hadir','foto1','foto2','created_by','created_at','dipadam','is_demo'],
+  perjumpaan: ['perjumpaan_id','unit_id','sesi','bil','tarikh_jumpa','masa_mula','masa_tamat','tempat','isi_aktiviti','refleksi','penyemak_nama','penyemak_jawatan','hadir','tidak_hadir','foto1','foto2','created_by','created_at','dipadam','is_demo','objektif','sisipan'],
   tetapan:    ['kunci','nilai','penerangan'],
   log_audit:  ['log_id','masa','pengguna_id','tindakan','objek','objek_id','ringkasan']
 };
@@ -1208,7 +1208,7 @@ function catatAudit_(penggunaId, tindakan, objek, objekId, ringkasan) {
 // =====================================================================
 
 const TAHUN_SENARAI = [1, 2, 3, 4, 5, 6, 'PPKI']; // sekolah rendah: Tahun 1-6 dan Pendidikan Khas
-const SKEMA_VERSI = '4';
+const SKEMA_VERSI = '5';
 const STATUS_MURID = ['Aktif', 'Tamat', 'Berpindah'];
 const IMPORT_MAKS_BARIS = 3000;
 const PENCAPAIAN_WAJIB = 'Penyertaan sahaja'; // digunakan dalam kiraan statistik
@@ -1821,6 +1821,7 @@ function aksiGetPerjumpaan_(data, konteks) {
   const r = ringkasPerjumpaan_(p, unit, namaPengguna_(), konteks);
   r.masa_mula = p.masa_mula; r.masa_tamat = p.masa_tamat;
   r.isi_aktiviti = p.isi_aktiviti; r.refleksi = p.refleksi;
+  r.objektif = p.objektif || ''; r.sisipan = p.sisipan || '';
   r.penyemak_nama = p.penyemak_nama; r.penyemak_jawatan = p.penyemak_jawatan;
   r.foto = [!!p.foto1, !!p.foto2];
   r.ahli = ahli;
@@ -1856,6 +1857,8 @@ function aksiSimpanPerjumpaan_(data, konteks) {
   const tempat = teksHad_(data.tempat, 2, 100, 'Tempat');
   const isi = teksHad_(data.isi_aktiviti, 3, 3000, 'Aktiviti');
   const refleksi = teksHad_(data.refleksi, 0, 2000, 'Refleksi');
+  const objektif = teksHad_(data.objektif, 0, 300, 'Aktiviti utama');
+  const sisipan = teksHad_(data.sisipan, 0, 200, 'Sisipan PIKeBM');
   const penyemak = teksHad_(data.penyemak_nama, 0, 100, 'Nama penyemak');
   const jawatan = teksHad_(data.penyemak_jawatan, 0, 100, 'Jawatan penyemak');
 
@@ -1872,7 +1875,7 @@ function aksiSimpanPerjumpaan_(data, konteks) {
   (Array.isArray(data.tidak_hadir) ? data.tidak_hadir : []).forEach(function (x) { tiada[String(x)] = true; });
 
   const rekod = { bil: bil, tarikh_jumpa: tarikhDari_(tarikh), masa_mula: mula, masa_tamat: tamat, tempat: tempat,
-    isi_aktiviti: isi, refleksi: refleksi, penyemak_nama: penyemak, penyemak_jawatan: jawatan,
+    objektif: objektif, sisipan: sisipan, isi_aktiviti: isi, refleksi: refleksi, penyemak_nama: penyemak, penyemak_jawatan: jawatan,
     hadir: roster.filter(function (x) { return !tiada[x]; }).join(' '),
     tidak_hadir: roster.filter(function (x) { return tiada[x]; }).join(' ') };
   let baharu = id;
@@ -1985,9 +1988,9 @@ function muatDemoPerjumpaan_(kira, sekarang) {
   const muridDemo = petaIkut_(bacaJadual_('murid').filter(function (m) { return m.is_demo === true && m.status === 'Aktif'; }), 'murid_id');
   const ahli = ahliSesi_(sesi).filter(function (k) { return muridDemo[k.murid_id]; });
   const BAHAN = [
-    ['Taklimat tahunan, pemilihan jawatankuasa dan pengenalan aktiviti.', 'Murid memberi kerjasama yang baik.'],
-    ['Latihan asas mengikut kumpulan kecil.', 'Sebahagian murid perlu bimbingan tambahan.'],
-    ['Latihan lanjutan dan permainan berpasukan.', 'Objektif tercapai. Murid aktif dan bersemangat.']
+    ['Taklimat tahunan, pemilihan jawatankuasa dan pengenalan aktiviti.', 'Murid memberi kerjasama yang baik.', 'Taklimat tahunan unit'],
+    ['Latihan asas mengikut kumpulan kecil.', 'Sebahagian murid perlu bimbingan tambahan.', 'Latihan asas'],
+    ['Latihan lanjutan dan permainan berpasukan.', 'Objektif tercapai. Murid aktif dan bersemangat.', 'Latihan lanjutan berpasukan']
   ];
   const rekod = [];
   bacaJadual_('unit').filter(function (u) { return u.is_demo === true; }).forEach(function (u, i) {
@@ -1999,7 +2002,7 @@ function muatDemoPerjumpaan_(kira, sekarang) {
       const tiada = function (x, n) { return (n + i + j) % 7 === 0; };
       rekod.push({ perjumpaan_id: 'P-demo' + p4_(i * 3 + j + 1), unit_id: u.unit_id, sesi: sesi, bil: j + 1,
         tarikh_jumpa: tarikhDari_(formatTarikh_(new Date(sekarang.getTime() - (2 - j) * 7 * 86400000), 'yyyy-MM-dd')),
-        masa_mula: '14:00', masa_tamat: '15:30', tempat: 'Dewan Sekolah', isi_aktiviti: b[0], refleksi: b[1],
+        masa_mula: '14:00', masa_tamat: '15:30', tempat: 'Dewan Sekolah', objektif: b[2], sisipan: '', isi_aktiviti: b[0], refleksi: b[1],
         penyemak_nama: 'Cikgu Penyelaras (Demo)', penyemak_jawatan: 'Penolong Kanan Kokurikulum',
         hadir: roster.filter(function (x, n) { return !tiada(x, n); }).join(' '), tidak_hadir: roster.filter(tiada).join(' '),
         foto1: '', foto2: '', created_by: DEMO_PENGGUNA[i % 2][0], created_at: sekarang, dipadam: false, is_demo: true });
