@@ -252,14 +252,21 @@ h3 { font-weight: 700; }
 .login-kad h1 { color: var(--navy); }
 .logo-mini { width: 96px; height: auto; margin-bottom: 12px; }
 
+/* Skrin sederhana (tablet, tetingkap kecil): jadual dirapatkan supaya tidak melimpah */
+@media screen and (min-width: 768px) and (max-width: 1099px) {
+  .jadual th { padding: 10px 8px; letter-spacing: 0; font-size: 11px; }
+  .jadual td { padding: 10px 8px; font-size: 14px; overflow-wrap: anywhere; }
+}
 .sidebar .lipat { display: none; }
-@media screen and (min-width: 1024px) {
+.nav .pasang[hidden] { display: none; }
+@media screen and (min-width: 1024px), screen and (min-width: 768px) and (min-height: 500px) {
   :root { --sisi: 232px; }
   body.menu-kecil { --sisi: 72px; }
+  body { --tepi: max(12px, calc((100% - var(--sisi) - 1260px) / 2)); }
   .hamburger, .tirai, .sidebar .pengguna-mobil { display: none !important; }
   .topbar .pengguna { display: flex; font-weight: 600; }
-  .topbar { left: 12px; right: 12px; top: 12px; }
-  .sidebar { transform: none; top: 86px; bottom: 12px; left: 12px; width: var(--sisi); padding: 12px 8px; overflow-x: hidden; transition: width .2s; }
+  .topbar { left: var(--tepi); right: var(--tepi); top: 12px; }
+  .sidebar { transform: none; top: 86px; bottom: 12px; left: var(--tepi); width: var(--sisi); padding: 12px 8px; overflow-x: hidden; transition: width .2s; }
   .sidebar .nav { display: flex; flex-direction: column; gap: 2px; flex: 1 0 auto; }
   .sidebar .nav .pemisah { margin-top: auto; }
   .sidebar .lipat { display: flex; align-items: center; gap: 12px; flex: none; min-height: 40px; width: 100%; margin-bottom: 8px; padding: 8px 16px; border: 0; border-radius: 999px; background: var(--info-bg); color: var(--primary); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; white-space: nowrap; }
@@ -267,10 +274,18 @@ h3 { font-weight: 700; }
   .menu-kecil .sidebar .nav a, .menu-kecil .sidebar .nav button, .menu-kecil .sidebar .lipat { justify-content: center; gap: 0; padding-left: 0; padding-right: 0; }
   .menu-kecil .sidebar .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .menu-kecil .sidebar .lipat .ikon { transform: scaleX(-1); }
-  .kandungan { margin-left: calc(var(--sisi) + 12px); padding-top: 104px; transition: margin-left .2s; }
+  .kandungan { margin-left: calc(var(--tepi) + var(--sisi)); margin-right: var(--tepi); padding: 104px 12px 32px 16px; }
   /* Tutup kandungan yang diskrol di belakang bar atas */
   .kandungan::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 80px; background: #E2EDFF; z-index: 15; }
   #toasts { top: 88px; }
+}
+/* Tetingkap rendah (laptop, zum besar): menu dirapatkan supaya semua butang kelihatan */
+@media screen and (min-width: 768px) and (max-height: 760px) {
+  .sidebar { padding-top: 8px; padding-bottom: 8px; scrollbar-width: thin; }
+  .sidebar .nav { gap: 0; }
+  .sidebar .nav a, .sidebar .nav button { min-height: 34px; padding-top: 4px; padding-bottom: 4px; }
+  .sidebar .lipat { min-height: 34px; margin-bottom: 4px; }
+  .sidebar .nav .pemisah { margin-top: auto; margin-bottom: 4px; }
 }
 /* Carta */
 .grid-carta { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin-top: 16px; }
@@ -439,6 +454,7 @@ const IKON = {
   keluar: "M9 4H5v16h4M16 8l4 4-4 4M20 12H9",
   menu: "M4 6h16M4 12h16M4 18h16",
   lipat: "M11 7l-5 5 5 5M18 7l-5 5 5 5",
+  pasang: "M12 4v11M7 10l5 5 5-5M5 20h14",
   amaran: "M12 3l10 18H2zM12 10v5M12 18h.01",
   tambah: "M12 5v14M5 12h14",
   unit: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z",
@@ -609,7 +625,23 @@ function focusTajuk() {
 
 // Pilihan menu kecil/besar diingati pada peranti ini
 const KUNCI_MENU = "menu-kecil";
-try { if (localStorage.getItem(KUNCI_MENU) === "1") document.body.classList.add("menu-kecil"); } catch (e) { /* storan disekat */ }
+let pilihanMenu = null;
+try { pilihanMenu = localStorage.getItem(KUNCI_MENU); } catch (e) { /* storan disekat */ }
+if (pilihanMenu === "1" || (pilihanMenu === null && window.innerWidth < 1200)) document.body.classList.add("menu-kecil");
+
+// PWA: butang "Pasang Aplikasi" muncul bila pelayar menawarkan pemasangan
+let tawaranPasang = null;
+const butangPasang = () => h("button", { type: "button", class: "pasang", hidden: !tawaranPasang, title: "Pasang Aplikasi", "aria-label": "Pasang Aplikasi", onclick: async () => {
+  if (!tawaranPasang) return;
+  const t = tawaranPasang; tawaranPasang = null;
+  t.prompt(); await t.userChoice;
+  document.querySelectorAll(".pasang").forEach((b) => { b.hidden = true; });
+} }, ikon("pasang"), h("span", { class: "label" }, "Pasang Aplikasi"));
+window.addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault(); tawaranPasang = e;
+  document.querySelectorAll(".pasang").forEach((b) => { b.hidden = false; });
+});
+window.addEventListener("appinstalled", () => { tawaranPasang = null; document.querySelectorAll(".pasang").forEach((b) => { b.hidden = true; }); });
 function butangLipat() {
   const label = h("span", { class: "label" });
   const b = h("button", { type: "button", class: "lipat", "aria-controls": "sidebar" }, ikon("lipat"), label);
@@ -634,6 +666,7 @@ function shell(isi, idAktif) {
   const nav = h("nav", { class: "nav", "aria-label": "Menu utama" },
     terhad ? null : senarai.map((m) => h("a", { href: m.hash, onclick: tutupLaci, "aria-current": m.id === idAktif ? "page" : null, title: m.label }, ikon(m.ikon), h("span", { class: "label" }, m.label))),
     terhad ? null : h("div", { class: "pemisah" }),
+    butangPasang(),
     terhad ? null : h("a", { href: "#/tukar-kata-laluan", onclick: tutupLaci, "aria-current": idAktif === "tukar-kata-laluan" ? "page" : null, title: "Tukar Kata Laluan", "aria-label": "Tukar Kata Laluan" }, ikon("kunci"), h("span", { class: "label" }, "Tukar Kata Laluan")),
     h("button", { type: "button", onclick: logKeluar, title: "Log Keluar", "aria-label": "Log Keluar" }, ikon("keluar"), h("span", { class: "label" }, "Log Keluar")));
 

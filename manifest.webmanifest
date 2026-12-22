@@ -3,6 +3,7 @@
   "short_name": "Kokurikulum",
   "description": "Rekod penyertaan dan pencapaian kokurikulum murid",
   "lang": "ms",
+  "id": "./",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
