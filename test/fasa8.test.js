@@ -60,9 +60,18 @@ ujian('naik: 1-5 naik satu, 6 jadi Tamat, PPKI kekal, rekod lama kekal tahun asa
   eq(d1.tahun, 1); eq(d26.tahun, 6);
   const tahun = Number(sihat(A('getTetapanAwam')).tahun_semasa);
   const laporanSebelum = sihat(A('dataLaporan', { tahun: '2026' })).senarai;
-  const r = sihat(A('naikTahun', { sahkan: true, tukar_tahun_semasa: true }));
+  const ahliLama = m.jadual('keahlian').filter((k) => k.sesi === tahun);
+  const r = sihat(A('naikTahun', { sahkan: true, tukar_tahun_semasa: true, bawa_keahlian: true }));
   eq(r.tahun_semasa, tahun + 1); assert(r.dinaikkan > 0 && r.tamat > 0);
   eq(murid(m, 'M-demo0001').tahun, 2); eq(murid(m, 'M-demo0001').kelas, 'Amanah');
+  // Keahlian dibawa ke sesi baharu kecuali murid Tamat; sesi lama kekal; salin sekali lagi tiada apa-apa
+  const ahliBaharu = m.jadual('keahlian').filter((k) => k.sesi === tahun + 1);
+  const aktifLagi = ahliLama.filter((k) => murid(m, k.murid_id).status === 'Aktif');
+  assert(ahliLama.length > aktifLagi.length && aktifLagi.length > 0);
+  eq(r.keahlian, aktifLagi.length);
+  deq(ahliBaharu.map((k) => k.murid_id + k.unit_id).sort(), aktifLagi.map((k) => k.murid_id + k.unit_id).sort());
+  eq(m.jadual('keahlian').filter((k) => k.sesi === tahun).length, ahliLama.length);
+  tolak(A('salinKeahlian'), 'VALIDASI');
   eq(murid(m, 'M-demo0026').status, 'Tamat'); eq(murid(m, 'M-demo0026').tahun, 6);
   eq(murid(m, ppki.murid_id).tahun, 'PPKI');
   deq(sihat(A('dataLaporan', { tahun: '2026' })).senarai, laporanSebelum, 'laporan 2026 berubah selepas naik tahun');
@@ -103,7 +112,7 @@ ujian('Sheet versi lama: tingkatan jadi tahun, kelas dibersihkan, rekod penyerta
     setTetapan_('VERSI_SKEMA', '1'); PETA_MEMO_ = {};
   })()`);
   const l = sihat(s.A('listMurid')).murid;   // permintaan pertama menaik taraf
-  eq(s.m.run("getTetapan_('VERSI_SKEMA')"), '5');
+  eq(s.m.run("getTetapan_('VERSI_SKEMA')"), '6');
   const d1 = l.filter((x) => x.murid_id === 'M-demo0001')[0];
   eq(d1.tahun, 1); eq(d1.kelas, 'Amanah'); eq(l.length, 30);
   const p = s.m.jadual('penyertaan');

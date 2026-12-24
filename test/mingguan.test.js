@@ -28,7 +28,8 @@ const pdf = { nama_fail: 'a.pdf', mime_type: 'application/pdf', kandungan: Buffe
 console.log('\n== Laporan perjumpaan ==');
 const u = unit()[0];
 const borang = (tambahan) => Object.assign({ unit_id: u.unit_id, bil: 10, tarikh: hariIni, masa_mula: '14:00', masa_tamat: '15:30',
-  tempat: 'Padang', isi_aktiviti: 'Latihan kawad', refleksi: '' }, tambahan);
+  tempat: 'Padang', isi_aktiviti: 'Latihan kawad', refleksi: 'Baik', objektif: 'Kawad kaki', sisipan: 'BINA KATA',
+  penyemak_nama: 'Cikgu Semak', penyemak_jawatan: 'Setiausaha Kokurikulum' }, tambahan);
 let id, ahli;
 ujian('data demo: laporan contoh wujud dan dimuat sekali sahaja', () => {
   const n = m.jadual('perjumpaan').length;
@@ -45,7 +46,8 @@ ujian('simpan: semua ahli hadir secara lalai; yang ditanda tidak hadir direkod',
 });
 ujian('pengesahan input dan perjumpaan berulang ditolak', () => {
   tolak(G1('simpanPerjumpaan', borang()), 'DUPLICATE');
-  [{ bil: 0 }, { bil: 1.5 }, { tarikh: '2026-02-30' }, { masa_tamat: '13:00' }, { masa_mula: '25:00' }, { tempat: '' }, { isi_aktiviti: '' }]
+  [{ bil: 0 }, { bil: 1.5 }, { tarikh: '2026-02-30' }, { masa_tamat: '13:00' }, { masa_mula: '25:00' }, { tempat: '' }, { isi_aktiviti: '' }, { refleksi: '' }, { objektif: '' },
+    { sisipan: '' }, { sisipan: 'BUKAN DALAM SENARAI' }, { penyemak_nama: '' }, { penyemak_jawatan: ' ' }]
     .forEach((x) => tolak(G1('simpanPerjumpaan', borang(Object.assign({ bil: 11 }, x))), 'VALIDASI'));
 });
 ujian('guru lain tidak boleh ubah atau padam; pemilik dan admin boleh; ahli kekal gambaran asal', () => {
@@ -57,10 +59,31 @@ ujian('guru lain tidak boleh ubah atau padam; pemilik dan admin boleh; ahli keka
   eq(d.tempat, 'Dewan'); eq(d.bil_ahli, ahli.length); eq(d.bil_hadir, ahli.length);
 });
 ujian('aktiviti utama dan sisipan PIKeBM disimpan dan dibaca semula', () => {
-  sihat(G1('simpanPerjumpaan', borang({ perjumpaan_id: id, objektif: 'Pertandingan mewarna', sisipan: 'Nilai murni' })));
+  sihat(G1('simpanPerjumpaan', borang({ perjumpaan_id: id, objektif: 'Pertandingan mewarna', sisipan: 'PENTAS AKSI' })));
   const d = sihat(A('getPerjumpaan', { perjumpaan_id: id }));
-  eq(d.objektif, 'Pertandingan mewarna'); eq(d.sisipan, 'Nilai murni');
+  eq(d.objektif, 'Pertandingan mewarna'); eq(d.sisipan, 'PENTAS AKSI');
   tolak(G1('simpanPerjumpaan', borang({ perjumpaan_id: id, objektif: 'x'.repeat(301) })), 'VALIDASI');
+});
+ujian('sisipan yang disembunyikan admin kekal sah pada laporan lama sahaja', () => {
+  const semua = sihat(G1('getSenarai')).pikebm; eq(semua.length, 31); eq(semua[0], 'TIADA SISIPAN');
+  sihat(A('simpanSenarai', { jenis: 'pikebm', item: [{ nilai: 'PENTAS AKSI', aktif: false }] }));
+  sihat(G1('simpanPerjumpaan', borang({ perjumpaan_id: id, sisipan: 'PENTAS AKSI' })));
+  tolak(G1('simpanPerjumpaan', borang({ bil: 20, sisipan: 'PENTAS AKSI' })), 'VALIDASI');
+});
+ujian('penyemak lalai: admin tetapkan, guru boleh baca; simpan tanpa medan itu tidak mengubahnya', () => {
+  const t = sihat(G1('getTetapanAwam')); eq(t.penyemak_jawatan, 'Setiausaha Kokurikulum');
+  sihat(A('simpanTetapan', { nama_sekolah: t.nama_sekolah, tahun_semasa: t.tahun_semasa, penyemak_nama: 'Cikgu Baharu', penyemak_jawatan: 'GPK Kokurikulum' }));
+  sihat(A('simpanTetapan', { nama_sekolah: t.nama_sekolah, tahun_semasa: t.tahun_semasa }));
+  const b = sihat(G1('getTetapanAwam')); eq(b.penyemak_nama, 'Cikgu Baharu'); eq(b.penyemak_jawatan, 'GPK Kokurikulum');
+});
+ujian('tandatangan: pembuat laporan sahaja, admin dan guru lain tidak boleh', () => {
+  const ttd = Object.assign({ perjumpaan_id: id, slot: 'ttd' }, jpg);
+  tolak(A('uploadFoto', ttd), 'TIADA_KEBENARAN'); tolak(G2('uploadFoto', ttd), 'TIADA_KEBENARAN');
+  eq(sihat(G1('getPerjumpaan', { perjumpaan_id: id })).tandatangan, false);
+  sihat(G1('uploadFoto', ttd));
+  const d = sihat(A('getPerjumpaan', { perjumpaan_id: id }));
+  eq(d.tandatangan, true); eq(d.boleh_tandatangan, false); eq(d.foto.join(), 'false,false');
+  eq(sihat(A('getFoto', { perjumpaan_id: id, slot: 'ttd' })).kandungan, jpg.kandungan);
 });
 ujian('formula dalam teks tidak ditulis sebagai formula', () => {
   sihat(G1('simpanPerjumpaan', borang({ bil: 12, tempat: '=HYPERLINK("x")', isi_aktiviti: '+cmd' })));
@@ -105,7 +128,7 @@ console.log('\n== Naik taraf Sheet versi 3 ==');
 ujian('tab perjumpaan dicipta sendiri pada permintaan pertama', () => {
   m.run("(function(){ var ss = ss_(); ss.deleteSheet(ss.getSheetByName('perjumpaan')); setTetapan_('VERSI_SKEMA', '3'); PETA_MEMO_ = {}; })()");
   eq(sihat(A('listPerjumpaan', {})).perjumpaan.length, 0);
-  eq(m.run("getTetapan_('VERSI_SKEMA')"), '5');
+  eq(m.run("getTetapan_('VERSI_SKEMA')"), '6');
 });
 
 console.log('\n' + lulus + ' lulus, ' + gagal + ' gagal');

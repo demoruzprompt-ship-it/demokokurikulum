@@ -40,7 +40,7 @@ const SCHEMA = {
   senarai:    ['jenis','nilai','urutan','aktif'],
   unit:       ['unit_id','komponen','nama','aktif','created_at','is_demo'],
   keahlian:   ['keahlian_id','unit_id','murid_id','sesi','created_at','is_demo'],
-  perjumpaan: ['perjumpaan_id','unit_id','sesi','bil','tarikh_jumpa','masa_mula','masa_tamat','tempat','isi_aktiviti','refleksi','penyemak_nama','penyemak_jawatan','hadir','tidak_hadir','foto1','foto2','created_by','created_at','dipadam','is_demo','objektif','sisipan'],
+  perjumpaan: ['perjumpaan_id','unit_id','sesi','bil','tarikh_jumpa','masa_mula','masa_tamat','tempat','isi_aktiviti','refleksi','penyemak_nama','penyemak_jawatan','hadir','tidak_hadir','foto1','foto2','created_by','created_at','dipadam','is_demo','objektif','sisipan','tandatangan'],
   tetapan:    ['kunci','nilai','penerangan'],
   log_audit:  ['log_id','masa','pengguna_id','tindakan','objek','objek_id','ringkasan']
 };
@@ -52,7 +52,7 @@ const LAJUR_NOMBOR = ['tahun', 'tahun_murid', 'saiz_kb', 'urutan', 'sesi', 'bil'
 const LAJUR_TARIKH = ['tarikh_mula', 'tarikh_tamat', 'tarikh_surat', 'tarikh_jumpa'];
 const LAJUR_MASA = ['created_at', 'expires_at', 'last_login', 'uploaded_at', 'masa'];
 // Lajur kod/ID: format teks biasa (@) supaya "D001" atau "0123" tidak ditukar oleh Sheets.
-const LAJUR_KOD = ['perjumpaan_id', 'masa_mula', 'masa_tamat', 'hadir', 'tidak_hadir', 'foto1', 'foto2', 'unit_id', 'keahlian_id', 'pengguna_id', 'username', 'password_hash', 'salt', 'token_hash', 'murid_id',
+const LAJUR_KOD = ['perjumpaan_id', 'masa_mula', 'masa_tamat', 'hadir', 'tidak_hadir', 'foto1', 'foto2', 'tandatangan', 'unit_id', 'keahlian_id', 'pengguna_id', 'username', 'password_hash', 'salt', 'token_hash', 'murid_id',
   'no_kp', 'kelas', 'kelas_murid', 'aktiviti_id', 'penyertaan_id', 'sijil_id', 'surat_id', 'log_id', 'drive_file_id',
   'no_rujukan', 'created_by', 'uploaded_by', 'objek_id', 'jenis', 'nilai', 'kunci'];
 
@@ -61,6 +61,13 @@ const LEBAR_LAJUR = {
   password_hash: 260, salt: 200, token_hash: 260, drive_file_id: 260, penerangan: 320, nilai: 240,
   kunci: 200, lokasi: 180, penganjur: 180, username: 150, kelas: 110
 };
+
+// Sisipan Bahasa Melayu dalam kokurikulum (PIKeBM): senarai yang sama dengan sistem laporan lama
+const SEED_PIKEBM = ['TIADA SISIPAN', 'AKHBAR PEMBUKA MINDA', 'AKULAH JAGUH', 'BINA KATA', 'BISIK-BISIK SAYANG', 'BURUNG TIONG',
+  'CAKNA MATA', 'CEF CILIK', 'CUIT-CUIT FIKIR', 'JURUBAHAH HARI INI', 'FIKIR-FIKIRKAN', 'GETARAN BAHASA', 'HAI HAIKU', 'JIKA MAKA',
+  'JUALAN LANGSUNG', 'KUKUNCI', 'LANGKAH DEMI LANGKAH SAYANG', 'MADAH BERIRAMA', 'PENTAS AKSI', 'PINTAR BAHASA', 'PROFESOR SERBA TAHU',
+  'SAHUTLAH PANGGILANKU', 'SORAK BERENTAP', 'STESEN KE STESEN', 'SULUH PEDOMAN', 'TAK KENAL MAKA TAK CINTA', 'TEKA KATA PILIHAN',
+  'TELEFON CIKGU', 'TERAMPIL DAN TELADAN', 'TIGA PERKATAAN', 'USAHAWAN MUDA'];
 
 // BSD seksyen 6.3
 const SEED_SENARAI = [
@@ -72,12 +79,14 @@ const SEED_SENARAI = [
   ['pencapaian', 'Pingat Emas', 6], ['pencapaian', 'Pingat Perak', 7], ['pencapaian', 'Pingat Gangsa', 8],
   ['pencapaian', 'Saguhati', 9], ['pencapaian', 'Penyertaan sahaja', 10],
   ['jenis_sijil', 'Penyertaan', 1], ['jenis_sijil', 'Pencapaian', 2]
-];
+].concat(SEED_PIKEBM.map(function (n, i) { return ['pikebm', n, i + 1]; }));
 
 // BSD seksyen 3 (tetapan) dan 6.3. Kunci ID folder dan fail demo diisi oleh setup.
 const SEED_TETAPAN = [
   ['NAMA_SEKOLAH', 'SK WAKANDA', 'Dipaparkan di bar atas'],
   ['TAHUN_SEMASA', '', 'Tahun lalai untuk tapisan dan statistik'],
+  ['PENYEMAK_NAMA', '', 'Nama lalai "Disemak oleh" pada laporan mingguan'],
+  ['PENYEMAK_JAWATAN', 'Setiausaha Kokurikulum', 'Jawatan lalai "Disemak oleh" pada laporan mingguan'],
   ['SESI_JAM', '8', 'Tempoh sesi login (jam)'],
   ['MAKS_SAIZ_MB', '5', 'Saiz maksimum satu fail muat naik (MB)'],
   ['DEMO_AKTIF', 'TIDAK', 'YA = akaun demo boleh login'],
@@ -429,7 +438,7 @@ function pasangDropdown_(ss) {
     penyertaan: { pencapaian: senaraiAktif_('pencapaian'), dipadam: bool, is_demo: bool },
     sijil:      { jenis_sijil: senaraiAktif_('jenis_sijil'), dipadam: bool, is_demo: bool },
     surat_bskk: { dipadam: bool, is_demo: bool },
-    senarai:    { jenis: ['kategori', 'peringkat', 'pencapaian', 'jenis_sijil'], aktif: bool }
+    senarai:    { jenis: ['kategori', 'peringkat', 'pencapaian', 'jenis_sijil', 'pikebm'], aktif: bool }
   };
   Object.keys(peraturan).forEach(function (nama) {
     const sh = ss.getSheetByName(nama);
@@ -954,6 +963,7 @@ const ACTIONS_ = {
   simpanUnit:         { peranan: ['Admin'], tulis: true, fn: aksiSimpanUnit_ },
   tambahAhli:         { peranan: ['Admin'], tulis: true, fn: aksiTambahAhli_ },
   buangAhli:          { peranan: ['Admin'], tulis: true, fn: aksiBuangAhli_ },
+  salinKeahlian:      { peranan: ['Admin'], tulis: true, fn: aksiSalinKeahlian_ },
   importKeahlian:     { peranan: ['Admin'], tulis: true, fn: aksiImportKeahlian_ },
   // Fasa B-D: laporan perjumpaan mingguan (muat naik foto mengambil kunci sendiri)
   listPerjumpaan:     { peranan: PERANAN_SEMUA, fn: aksiListPerjumpaan_ },
@@ -1208,7 +1218,7 @@ function catatAudit_(penggunaId, tindakan, objek, objekId, ringkasan) {
 // =====================================================================
 
 const TAHUN_SENARAI = [1, 2, 3, 4, 5, 6, 'PPKI']; // sekolah rendah: Tahun 1-6 dan Pendidikan Khas
-const SKEMA_VERSI = '5';
+const SKEMA_VERSI = '6';
 const STATUS_MURID = ['Aktif', 'Tamat', 'Berpindah'];
 const IMPORT_MAKS_BARIS = 3000;
 const PENCAPAIAN_WAJIB = 'Penyertaan sahaja'; // digunakan dalam kiraan statistik
@@ -1326,6 +1336,10 @@ function naikTarafData_() {
     pastikanTab_(ss, 'unit', SCHEMA.unit, ringkas);
     pastikanTab_(ss, 'keahlian', SCHEMA.keahlian, ringkas);
     pastikanTab_(ss, 'perjumpaan', SCHEMA.perjumpaan, ringkas);
+    if (!bacaJadual_('senarai').some(function (r) { return r.jenis === 'pikebm'; })) {
+      pasangDropdown_(ss);   // benarkan jenis baharu sebelum baris ditulis
+      tambahBaris_('senarai', SEED_PIKEBM.map(function (n, i) { return { jenis: 'pikebm', nilai: n, urutan: i + 1, aktif: true }; }));
+    }
 
     const murid = bacaJadual_('murid');
     murid.forEach(function (m) { // "4 Bestari" -> kelas "Bestari"
@@ -1505,7 +1519,7 @@ function aksiNaikTahun_(data, konteks) {
   const terakhir = teks_(getTetapan_('NAIK_TAHUN_TERAKHIR'));
   const boleh = !terakhir || (Date.now() - tarikhDari_(terakhir).getTime()) / 86400000 >= NAIK_TAHUN_JARAK_HARI;
   const semasa = Number(getTetapan_('TAHUN_SEMASA'));
-  const hasil = { ringkas: ringkas, boleh: boleh, terakhir: terakhir, tahun_semasa: semasa, dinaikkan: 0, tamat: 0 };
+  const hasil = { ringkas: ringkas, boleh: boleh, terakhir: terakhir, tahun_semasa: semasa, dinaikkan: 0, tamat: 0, keahlian: 0 };
   if (data.sahkan !== true) return hasil;
   if (!boleh) gagal_('VALIDASI', 'Naik Tahun sudah dibuat pada ' + terakhir + '. Ia hanya boleh dibuat sekali setahun.');
 
@@ -1517,9 +1531,16 @@ function aksiNaikTahun_(data, konteks) {
   });
   tulisLajur_('murid', ubah, ['tahun', 'status']);
   setTetapan_('NAIK_TAHUN_TERAKHIR', formatTarikh_(new Date(), 'yyyy-MM-dd'), 'Tarikh Naik Tahun terakhir');
-  if (data.tukar_tahun_semasa === true) setTetapan_('TAHUN_SEMASA', String(semasa + 1));
+  if (data.tukar_tahun_semasa === true) {
+    setTetapan_('TAHUN_SEMASA', String(semasa + 1));
+    if (data.bawa_keahlian === true) {
+      const bawa = calonSalinan_(semasa, semasa + 1);
+      tambahBaris_('keahlian', bawa);
+      hasil.keahlian = bawa.length;
+    }
+  }
   hasil.tahun_semasa = Number(getTetapan_('TAHUN_SEMASA'));
-  catatAudit_(konteks.pengguna.pengguna_id, 'edit', 'murid', '', 'naik tahun: dinaikkan=' + hasil.dinaikkan + '; tamat=' + hasil.tamat);
+  catatAudit_(konteks.pengguna.pengguna_id, 'edit', 'murid', '', 'naik tahun: dinaikkan=' + hasil.dinaikkan + '; tamat=' + hasil.tamat + '; keahlian=' + hasil.keahlian);
   return hasil;
 }
 
@@ -1565,7 +1586,7 @@ function ahliSesi_(sesi) {
   return bacaJadual_('keahlian').filter(function (k) { return k.sesi === sesi; });
 }
 
-function aksiListUnit_() {
+function aksiListUnit_(data, konteks) {
   const sesi = sesiSemasa_();
   const aktif = petaIkut_(bacaJadual_('murid').filter(function (m) { return m.status === 'Aktif'; }), 'murid_id');
   const bil = {}, ikutMurid = {};
@@ -1578,7 +1599,8 @@ function aksiListUnit_() {
   unit.sort(function (a, b) {
     return KOMPONEN_UNIT.indexOf(a.komponen) - KOMPONEN_UNIT.indexOf(b.komponen) || a.nama.localeCompare(b.nama);
   });
-  return { sesi: sesi, komponen: KOMPONEN_UNIT, unit: unit, keahlian: ikutMurid, jumlah_murid: Object.keys(aktif).length };
+  return { sesi: sesi, komponen: KOMPONEN_UNIT, unit: unit, keahlian: ikutMurid, jumlah_murid: Object.keys(aktif).length,
+    boleh_salin: konteks.pengguna.peranan === 'Admin' ? calonSalinan_(sesi - 1, sesi).length : 0 };
 }
 
 function aksiGetUnit_(data) {
@@ -1638,6 +1660,25 @@ function rancangAhli_(senarai, sesi) {
     else { k.unit_id = x.unit.unit_id; pindah.push(k); }
   });
   return { baharu: baharu, pindah: pindah, sama: sama };
+}
+
+// Keahlian sesi lama untuk dibawa ke sesi baharu: murid aktif dan unit aktif sahaja.
+// Murid yang sudah ada unit bagi komponen itu dalam sesi baharu tidak disentuh.
+function calonSalinan_(dari, ke) {
+  const unit = petaIkut_(bacaJadual_('unit').filter(function (u) { return u.aktif; }), 'unit_id');
+  const murid = petaIkut_(bacaJadual_('murid').filter(function (m) { return m.status === 'Aktif'; }), 'murid_id');
+  const senarai = ahliSesi_(dari).filter(function (k) { return unit[k.unit_id] && murid[k.murid_id]; })
+    .map(function (k) { return { murid: murid[k.murid_id], unit: unit[k.unit_id] }; });
+  return senarai.length ? rancangAhli_(senarai, ke).baharu : [];
+}
+
+function aksiSalinKeahlian_(data, konteks) {
+  const sesi = sesiSemasa_();
+  const bawa = calonSalinan_(sesi - 1, sesi);
+  if (!bawa.length) gagal_('VALIDASI', 'Tiada ahli sesi ' + (sesi - 1) + ' untuk disalin.');
+  tambahBaris_('keahlian', bawa);
+  catatAudit_(konteks.pengguna.pengguna_id, 'edit', 'unit', '', 'salin keahlian ' + (sesi - 1) + ' ke ' + sesi + '=' + bawa.length);
+  return { disalin: bawa.length };
 }
 
 function simpanAhli_(r) {
@@ -1824,6 +1865,8 @@ function aksiGetPerjumpaan_(data, konteks) {
   r.objektif = p.objektif || ''; r.sisipan = p.sisipan || '';
   r.penyemak_nama = p.penyemak_nama; r.penyemak_jawatan = p.penyemak_jawatan;
   r.foto = [!!p.foto1, !!p.foto2];
+  r.tandatangan = !!p.tandatangan;
+  r.boleh_tandatangan = p.created_by === konteks.pengguna.pengguna_id;
   r.ahli = ahli;
   return r;
 }
@@ -1856,11 +1899,12 @@ function aksiSimpanPerjumpaan_(data, konteks) {
   if (tamat <= mula) gagal_('VALIDASI', 'Masa tamat mesti selepas masa mula.');
   const tempat = teksHad_(data.tempat, 2, 100, 'Tempat');
   const isi = teksHad_(data.isi_aktiviti, 3, 3000, 'Aktiviti');
-  const refleksi = teksHad_(data.refleksi, 0, 2000, 'Refleksi');
-  const objektif = teksHad_(data.objektif, 0, 300, 'Aktiviti utama');
-  const sisipan = teksHad_(data.sisipan, 0, 200, 'Sisipan PIKeBM');
-  const penyemak = teksHad_(data.penyemak_nama, 0, 100, 'Nama penyemak');
-  const jawatan = teksHad_(data.penyemak_jawatan, 0, 100, 'Jawatan penyemak');
+  const refleksi = teksHad_(data.refleksi, 2, 2000, 'Refleksi');
+  const objektif = teksHad_(data.objektif, 2, 300, 'Aktiviti utama');
+  const sisipan = teks_(data.sisipan);
+  if (!sisipan || (senaraiAktif_('pikebm').indexOf(sisipan) < 0 && !(lama && lama.sisipan === sisipan))) gagal_('VALIDASI', 'Sila pilih Sisipan PIKeBM daripada senarai.');
+  const penyemak = teksHad_(data.penyemak_nama, 2, 100, 'Nama penyemak');
+  const jawatan = teksHad_(data.penyemak_jawatan, 2, 100, 'Jawatan penyemak');
 
   if (aktifSahaja_('perjumpaan').some(function (x) {
     return x.unit_id === unit.unit_id && x.sesi === sesi && x.bil === bil && x.perjumpaan_id !== id;
@@ -1901,6 +1945,7 @@ function aksiPadamPerjumpaan_(data, konteks) {
 }
 
 function lajurFoto_(slot) {
+  if (slot === 'ttd') return 'tandatangan';
   if (Number(slot) !== 1 && Number(slot) !== 2) gagal_('VALIDASI', 'Setiap laporan hanya ada dua ruang foto.');
   return 'foto' + Number(slot);
 }
@@ -1908,14 +1953,16 @@ function lajurFoto_(slot) {
 function aksiUploadFoto_(data, konteks) {
   const id = teks_(data.perjumpaan_id);
   const lajur = lajurFoto_(data.slot);
-  pastikanPemilik_(konteks, cariPerjumpaan_(id).created_by);
+  const pembuat = cariPerjumpaan_(id).created_by;
+  pastikanPemilik_(konteks, pembuat);
+  if (lajur === 'tandatangan' && pembuat !== konteks.pengguna.pengguna_id) gagal_('TIADA_KEBENARAN', 'Hanya pembuat laporan boleh menandatangani laporan ini.');
   const f = sahkanFail_(data);
   if (f.mime.indexOf('image/') !== 0) gagal_('VALIDASI', 'Foto mesti JPG atau PNG.');
   const cap = formatTarikh_(new Date(), 'yyyyMMddHHmmss');
   return denganKunci_(function () {
     const p = cariPerjumpaan_(id);
     const demo = konteks.pengguna.is_demo === true || p.is_demo === true;
-    const fail = simpanKeDrive_(f, 'FOTO_' + id + '_' + Number(data.slot) + '_' + cap + '.' + f.ext, 'FOLDER_UTAMA_ID', 'Foto ' + p.sesi, demo);
+    const fail = simpanKeDrive_(f, (lajur === 'tandatangan' ? 'TTD_' + id : 'FOTO_' + id + '_' + Number(data.slot)) + '_' + cap + '.' + f.ext, 'FOLDER_UTAMA_ID', 'Foto ' + p.sesi, demo);
     const ubah = {};
     ubah[lajur] = fail.getId();
     kemaskiniBaris_('perjumpaan', p._baris, ubah);
@@ -2002,7 +2049,7 @@ function muatDemoPerjumpaan_(kira, sekarang) {
       const tiada = function (x, n) { return (n + i + j) % 7 === 0; };
       rekod.push({ perjumpaan_id: 'P-demo' + p4_(i * 3 + j + 1), unit_id: u.unit_id, sesi: sesi, bil: j + 1,
         tarikh_jumpa: tarikhDari_(formatTarikh_(new Date(sekarang.getTime() - (2 - j) * 7 * 86400000), 'yyyy-MM-dd')),
-        masa_mula: '14:00', masa_tamat: '15:30', tempat: 'Dewan Sekolah', objektif: b[2], sisipan: '', isi_aktiviti: b[0], refleksi: b[1],
+        masa_mula: '14:00', masa_tamat: '15:30', tempat: 'Dewan Sekolah', objektif: b[2], sisipan: SEED_PIKEBM[(i * 3 + j) % SEED_PIKEBM.length], isi_aktiviti: b[0], refleksi: b[1],
         penyemak_nama: 'Cikgu Penyelaras (Demo)', penyemak_jawatan: 'Penolong Kanan Kokurikulum',
         hadir: roster.filter(function (x, n) { return !tiada(x, n); }).join(' '), tidak_hadir: roster.filter(tiada).join(' '),
         foto1: '', foto2: '', created_by: DEMO_PENGGUNA[i % 2][0], created_at: sekarang, dipadam: false, is_demo: true });
@@ -2213,12 +2260,12 @@ function aksiNyahaktifPengguna_(data, konteks) {
 
 // ---- Senarai dropdown dan tetapan ----
 
-const SENARAI_BOLEH_UBAH = ['kategori', 'pencapaian'];
+const SENARAI_BOLEH_UBAH = ['kategori', 'pencapaian', 'pikebm'];
 
 function aksiGetSenarai_(data, konteks) {
   const baris = bacaJadual_('senarai').sort(function (a, b) { return a.urutan - b.urutan; });
   const hasil = {};
-  ['kategori', 'peringkat', 'pencapaian', 'jenis_sijil'].forEach(function (jenis) {
+  ['kategori', 'peringkat', 'pencapaian', 'jenis_sijil', 'pikebm'].forEach(function (jenis) {
     hasil[jenis] = baris.filter(function (r) { return r.jenis === jenis && r.aktif; }).map(function (r) { return r.nilai; });
   });
   if (konteks.pengguna.peranan === 'Admin') {
@@ -2232,7 +2279,7 @@ function aksiGetSenarai_(data, konteks) {
 function aksiSimpanSenarai_(data, konteks) {
   const jenis = teks_(data.jenis);
   if (SENARAI_BOLEH_UBAH.indexOf(jenis) < 0) gagal_('VALIDASI', 'Senarai ini tidak boleh diubah.');
-  if (!Array.isArray(data.item) || !data.item.length || data.item.length > 50) gagal_('VALIDASI', 'Senarai tidak sah.');
+  if (!Array.isArray(data.item) || !data.item.length || data.item.length > 100) gagal_('VALIDASI', 'Senarai tidak sah.');
   const sedia = bacaJadual_('senarai').filter(function (r) { return r.jenis === jenis; });
   const akhir = {};
   sedia.forEach(function (r) { akhir[r.nilai.toLowerCase()] = { rekod: r, aktif: r.aktif }; });
@@ -2268,6 +2315,7 @@ function aksiSimpanSenarai_(data, konteks) {
 
 function aksiGetTetapanAwam_() {
   return { nama_sekolah: getTetapan_('NAMA_SEKOLAH'), tahun_semasa: getTetapan_('TAHUN_SEMASA'),
+    penyemak_nama: getTetapan_('PENYEMAK_NAMA'), penyemak_jawatan: getTetapan_('PENYEMAK_JAWATAN') || 'Setiausaha Kokurikulum',
     maks_saiz_mb: Number(getTetapan_('MAKS_SAIZ_MB')) || 5 };
 }
 
@@ -2277,6 +2325,9 @@ function aksiSimpanTetapan_(data, konteks) {
   if (nama.length < 2 || nama.length > 120) gagal_('VALIDASI', 'Nama sekolah mesti 2 hingga 120 aksara.');
   if (/^[=+\-@]/.test(nama)) gagal_('VALIDASI', 'Nama sekolah tidak boleh bermula dengan = + - @.');
   if (!/^20\d\d$/.test(tahun)) gagal_('VALIDASI', 'Tahun semasa mesti 4 digit, contoh 2026.');
+  const penyemak = ['penyemak_nama', 'penyemak_jawatan'].filter(function (k) { return data[k] !== undefined; })
+    .map(function (k) { return [k.toUpperCase(), teksHad_(data[k], 0, 100, k === 'penyemak_nama' ? 'Nama penyemak' : 'Jawatan penyemak')]; });
+  penyemak.forEach(function (x) { setTetapan_(x[0], x[1], '"Disemak oleh" pada laporan mingguan'); });
   setTetapan_('NAMA_SEKOLAH', nama);
   setTetapan_('TAHUN_SEMASA', tahun);
   catatAudit_(konteks.pengguna.pengguna_id, 'edit', 'tetapan', '', 'nama sekolah / tahun semasa');
@@ -2314,6 +2365,7 @@ function naikTarafSekolah() {
       if (!r) tambah.push({ jenis: x[0], nilai: x[1], urutan: x[2], aktif: true });
       else if (r.urutan !== x[2]) kemaskiniBaris_('senarai', r._baris, { urutan: x[2] });
     });
+    pasangDropdown_(ss_());   // benarkan jenis baharu sebelum baris ditulis
     tambahBaris_('senarai', tambah);
     if (getTetapan_('NAMA_SEKOLAH') === '[Nama Sekolah]') setTetapan_('NAMA_SEKOLAH', 'SK WAKANDA');
     pasangDropdown_(ss_());

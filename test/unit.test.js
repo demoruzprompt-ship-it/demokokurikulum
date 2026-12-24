@@ -71,6 +71,23 @@ ujian('tambahAhli dan buangAhli; No. KP penuh tidak dipulangkan', () => {
   eq(sihat(A('buangAhli', { unit_id: u.unit_id, murid_id: ali.murid_id })).dibuang, 1);
   tolak(m.api('buangAhli', { unit_id: u.unit_id, murid_id: siti.murid_id }, guru), 'TIADA_KEBENARAN');
 });
+ujian('salin ahli sesi lalu: admin sahaja; pilihan yang sudah dibuat dalam sesi baharu tidak diubah', () => {
+  const t = sihat(A('getTetapanAwam')), tahun = Number(t.tahun_semasa);
+  const asal = sihat(A('listUnit'));
+  sihat(A('simpanTetapan', { nama_sekolah: t.nama_sekolah, tahun_semasa: String(tahun + 1) }));
+  const kosong = sihat(A('listUnit'));
+  eq(Object.keys(kosong.keahlian).length, 0); assert(kosong.boleh_salin > 0);
+  const beruniform = ['Pengakap', 'Puteri Islam'].map((n) => kosong.unit.find((u) => u.nama === n));
+  const id = Object.keys(asal.keahlian).find((x) => x.startsWith('M-demo') && asal.keahlian[x].includes(beruniform[0].unit_id));
+  sihat(A('tambahAhli', { unit_id: beruniform[1].unit_id, murid_ids: [id] }));
+  tolak(m.api('salinKeahlian', {}, sihat(m.api('login', { username: 'guru.demo1', kata_laluan: 'Demo@1234' })).token), 'TIADA_KEBENARAN');
+  eq(sihat(A('salinKeahlian')).disalin, kosong.boleh_salin - 1);
+  const siap = sihat(A('listUnit'));
+  eq(siap.boleh_salin, 0);
+  assert(siap.keahlian[id].includes(beruniform[1].unit_id) && !siap.keahlian[id].includes(beruniform[0].unit_id));
+  sihat(A('simpanTetapan', { nama_sekolah: t.nama_sekolah, tahun_semasa: String(tahun) }));
+  eq(JSON.stringify(sihat(A('listUnit')).keahlian), JSON.stringify(asal.keahlian));
+});
 ujian('kosongkan demo: unit demo berisi murid sebenar dikekalkan, yang lain dibuang', () => {
   sihat(A('kosongkanDemo', { sahkan: true }));
   const d = sihat(A('listUnit'));
@@ -82,7 +99,7 @@ console.log('\n== Naik taraf Sheet versi 2 ==');
 ujian('tab unit dan keahlian dicipta sendiri pada permintaan pertama', () => {
   m.run("(function(){ var ss = ss_(); ss.deleteSheet(ss.getSheetByName('unit')); ss.deleteSheet(ss.getSheetByName('keahlian')); setTetapan_('VERSI_SKEMA', '2'); PETA_MEMO_ = {}; })()");
   eq(sihat(A('listUnit')).unit.length, 0);
-  eq(m.run("getTetapan_('VERSI_SKEMA')"), '5');
+  eq(m.run("getTetapan_('VERSI_SKEMA')"), '6');
 });
 
 console.log('\n' + lulus + ' lulus, ' + gagal + ' gagal');

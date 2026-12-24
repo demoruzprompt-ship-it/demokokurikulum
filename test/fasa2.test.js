@@ -189,7 +189,7 @@ ujian('naikTarafSekolah: tambah Zon/Keempat/Kelima yang tiada, tidak sentuh data
   n.run(`tambahBaris_('murid', [{ murid_id: 'M-sebenar', nama: 'Sebenar', tahun: 1, kelas: 'A', status: 'Aktif', created_at: new Date(), is_demo: false }])`);
   eq(n.run('naikTarafSekolah()').ditambah, 3);
   eq(n.run('naikTarafSekolah()').ditambah, 0);
-  eq(n.jadual('senarai').length, 21);
+  eq(n.jadual('senarai').length, 52);
   eq(n.jadual('murid').filter(x => x.murid_id === 'M-sebenar').length, 1);
   eq(n.jadual('murid').length, 31);
   eq(n.run("getTetapan_('NAMA_SEKOLAH')"), 'SK WAKANDA');

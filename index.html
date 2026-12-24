@@ -379,10 +379,15 @@ h3 { font-weight: 700; }
 .lap-tandatangan { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; margin-top: auto; padding: 14px 20px 18px; break-inside: avoid; }
 .lap-tandatangan > div { overflow-wrap: anywhere; }
 .lap-tandatangan > div:last-child { padding-left: 34px; }
-.lap-tandatangan p.nama { margin-top: 44px; font-weight: 700; }
+.lap-tandatangan p.nama { font-weight: 700; }
 .lap-tandatangan p { text-transform: uppercase; }
 .lap-tandatangan p.label { text-transform: none; font-weight: 700; }
 .lap-kaki { padding: 9px 16px; background: #8a0006; border-top: 4px solid #b0000b; color: #fff; text-align: center; font-style: italic; font-size: 13px; }
+.lap-tandatangan .ruang { height: 58px; display: flex; align-items: flex-end; }
+.lap-tandatangan .ruang img { max-height: 56px; max-width: 220px; object-fit: contain; }
+.papan-ttd { display: block; width: 100%; max-width: 520px; aspect-ratio: 5 / 2; border: 2px dashed #9AA4B2; border-radius: 14px; background: #fff; touch-action: none; cursor: crosshair; }
+.papan-ttd.ada { border-style: solid; border-color: var(--primary); }
+.ttd-sedia { display: block; max-width: 260px; max-height: 110px; margin-bottom: 8px; background: #fff; border-radius: 8px; }
 .senarai-nama { columns: 2; column-gap: 24px; padding-left: 20px; margin: 0 0 12px; }
 .senarai-nama li { break-inside: avoid; overflow-wrap: anywhere; }
 @media (max-width: 767px) {
@@ -847,12 +852,12 @@ function sahkan(tajuk, mesej, teksYa, bahaya, tindakan) {
   const d = modal(tajuk, h("p", {}, mesej), [butang("Batal", () => d.close(), "sekunder"), ya]);
 }
 
-function pilihan(id, label, senarai, nilai) {
+function pilihan(id, label, senarai, nilai, wajib) {
   const s = h("select", { class: "input", id: id }, senarai.map((o) => {
     const [v, t] = Array.isArray(o) ? o : [o, o];
     return h("option", { value: v, selected: String(v) === String(nilai) }, t);
   }));
-  return { input: s, el: h("div", { class: "medan" }, h("label", { for: id }, label), s) };
+  return { input: s, el: h("div", { class: "medan" }, h("label", { for: id }, label, wajib ? h("span", { class: "wajib", "aria-hidden": "true" }, " *") : ""), s) };
 }
 
 // Jadual dengan susunan lajur dan pagination 20 baris; jadi kad pada telefon
@@ -1218,6 +1223,10 @@ function skrinUnit() {
     muatKe(bekas, () => api("listUnit"), (d) => {
       komponen = d.komponen;
       return h("div", {}, h("p", { class: "caption" }, "Keahlian sesi " + d.sesi + ". " + Object.keys(d.keahlian).length + " daripada " + d.jumlah_murid + " murid aktif sudah mempunyai unit."),
+        admin && d.boleh_salin ? h("div", { class: "kotak info" }, h("p", {}, d.boleh_salin + " keahlian sesi " + (d.sesi - 1) + " belum ada dalam sesi " + d.sesi + "."),
+          butang("Salin ahli sesi " + (d.sesi - 1), () => sahkan("Salin ahli", "Salin " + d.boleh_salin + " keahlian daripada sesi " + (d.sesi - 1) + "? Murid yang sudah ada unit dalam sesi " + d.sesi + " tidak diubah.", "Salin", false, async () => {
+            const r = await api("salinKeahlian", {}, 120000); toast(r.disalin + " keahlian disalin."); muat();
+          }), "sekunder")) : null,
         d.komponen.map((k) => {
           const unit = d.unit.filter((u) => u.komponen === k && (admin || u.aktif));
           const t = jadual([
@@ -1438,11 +1447,14 @@ function kadNaikTahun() {
     if (!p.boleh) { toast("Naik Tahun sudah dibuat pada " + tarikhPapar(p.terakhir) + ".", "ralat"); return; }
     const kini = new Date(), baharu = p.tahun_semasa + 1;
     const tukar = h("input", { type: "checkbox", checked: p.tahun_semasa < kini.getFullYear() || (p.tahun_semasa === kini.getFullYear() && kini.getMonth() >= 10) });
+    const bawa = h("input", { type: "checkbox", checked: true });
+    const selari = () => { bawa.disabled = !tukar.checked; };
+    tukar.addEventListener("change", selari); selari();
     const taip = medan("nt-sah", "Taip NAIK untuk sahkan", { type: "text", maxlength: 4, autocomplete: "off" });
     const ya = butang("Naikkan Semua", () => denganButang(ya, async () => {
-      const r = await api("naikTahun", { sahkan: true, tukar_tahun_semasa: tukar.checked }, 60000);
+      const r = await api("naikTahun", { sahkan: true, tukar_tahun_semasa: tukar.checked, bawa_keahlian: tukar.checked && bawa.checked }, 120000);
       state.me.tahun_semasa = String(r.tahun_semasa);
-      d.close(); toast(r.dinaikkan + " murid naik tahun, " + r.tamat + " murid Tahun 6 ditandakan Tamat."); render();
+      d.close(); toast(r.dinaikkan + " murid naik tahun, " + r.tamat + " murid Tahun 6 ditandakan Tamat" + (r.keahlian ? ", " + r.keahlian + " keahlian unit dibawa ke sesi " + r.tahun_semasa : "") + "."); render();
     }).then(kemas), "bahaya");
     function kemas() { ya.disabled = taip.input.value.trim().toUpperCase() !== "NAIK"; }
     taip.input.addEventListener("input", kemas);
@@ -1450,7 +1462,9 @@ function kadNaikTahun() {
       h("ul", {}, p.ringkas.map((x) => h("li", {}, teksTahun(x.tahun) + " \u2192 " +
         (x.tahun === "PPKI" ? "kekal PPKI" : x.tahun === 6 ? "Tamat" : "Tahun " + (x.tahun + 1)) + ": " + x.bilangan + " murid"))),
       h("p", { class: "kotak info" }, "Muat turun Laporan Excel dahulu. Tindakan ini tidak boleh dibatalkan dengan satu butang. Nama kelas kekal, dan rekod penyertaan lama kekal dengan kelas asal."),
-      h("label", { class: "semak" }, tukar, "Tukar juga Tahun semasa kepada " + baharu), taip.el),
+      h("label", { class: "semak" }, tukar, "Tukar juga Tahun semasa kepada " + baharu),
+      h("label", { class: "semak" }, bawa, "Bawa ahli kelab, permainan dan unit beruniform ke sesi " + baharu),
+      h("p", { class: "caption" }, "Murid kekal dalam unit yang sama. Yang bertukar unit boleh diubah selepas ini di menu Unit. Rekod sesi " + p.tahun_semasa + " kekal."), taip.el),
       [butang("Batal", () => d.close(), "sekunder"), ya]);
     kemas();
   }), "sekunder");
@@ -1470,17 +1484,19 @@ function skrinTetapan() {
     const tahunLain = medan("t-tahun-lain", "Taip tahun", { type: "text", inputmode: "numeric", maxlength: 4 });
     tahunLain.el.hidden = true;
     tahun.input.addEventListener("change", () => { tahunLain.el.hidden = tahun.input.value !== LAIN; });
+    const penyemak = medan("t-penyemak", "Penyemak laporan mingguan (nama)", { type: "text", maxlength: 100, value: t.penyemak_nama || "" }, "Diisi automatik pada laporan baharu. Tukar di sini jika guru bertukar; laporan lama tidak berubah.", false);
+    const jawatan = medan("t-jawatan", "Jawatan penyemak", { type: "text", maxlength: 100, value: t.penyemak_jawatan || "" }, null, false);
     const btn = butang("Simpan Maklumat", () => denganButang(btn, async () => {
-      const r = await api("simpanTetapan", { nama_sekolah: nama.input.value, tahun_semasa: tahun.input.value === LAIN ? tahunLain.input.value : tahun.input.value });
+      const r = await api("simpanTetapan", { penyemak_nama: penyemak.input.value, penyemak_jawatan: jawatan.input.value, nama_sekolah: nama.input.value, tahun_semasa: tahun.input.value === LAIN ? tahunLain.input.value : tahun.input.value });
       state.me.nama_sekolah = r.nama_sekolah; state.me.tahun_semasa = r.tahun_semasa;
       toast("Maklumat sekolah disimpan.");
       render();
     }));
-    return h("div", {}, nama.el, tahun.el, tahunLain.el, btn);
+    return h("div", {}, nama.el, tahun.el, tahunLain.el, penyemak.el, jawatan.el, btn);
   });
 
   function binaSenarai(d) {
-    return h("div", { class: "grid-kad" }, [["kategori", "Kategori aktiviti"], ["pencapaian", "Pencapaian"]].map(([jenis, tajuk]) => {
+    return h("div", { class: "grid-kad" }, [["kategori", "Kategori aktiviti"], ["pencapaian", "Pencapaian"], ["pikebm", "Sisipan PIKeBM"]].map(([jenis, tajuk]) => {
       const item = d.semua.filter((x) => x.jenis === jenis).map((x) => ({ nilai: x.nilai, aktif: x.aktif }));
       const bekas = h("div", {});
       function lukis() {
@@ -1705,7 +1721,7 @@ function skrinMingguan() {
 
 // Pemilih satu foto dengan pratonton; dikecilkan sebelum dihantar
 function ruangFoto(slot, sedia) {
-  let dipilih = null, buang = false;
+  let dipilih = null;
   const maks = state.me.maks_saiz_mb || 5;
   const img = h("img", { class: "pratonton-foto", alt: "Pratonton foto " + slot, hidden: true });
   const input = h("input", { type: "file", accept: ".jpg,.jpeg,.png,image/jpeg,image/png", class: "input", id: "foto-" + slot });
@@ -1715,29 +1731,90 @@ function ruangFoto(slot, sedia) {
     img.hidden = !dipilih;
     if (dipilih) img.src = URL.createObjectURL(dipilih); else img.removeAttribute("src");
   });
-  const buangEl = sedia ? h("label", { class: "semak" }, h("input", { type: "checkbox", onchange: (e) => { buang = e.target.checked; } }), h("span", {}, "Buang foto sedia ada")) : null;
   return {
-    el: h("div", { class: "medan" }, h("label", { for: "foto-" + slot }, "Foto " + slot + (sedia ? " (sudah ada; pilih fail untuk ganti)" : "")), input, img, buangEl),
+    el: h("div", { class: "medan" }, h("label", { for: "foto-" + slot }, "Foto " + slot + (sedia ? " (sudah ada; pilih fail untuk ganti)" : ""), h("span", { class: "wajib", "aria-hidden": "true" }, " *")), input, img),
+    lengkap: () => !!(sedia || dipilih),
     async hantar(perjumpaanId) {
       if (dipilih) {
         const f = await kecilkanGambar(dipilih);
         if (!["image/jpeg", "image/png"].includes(f.type)) throw { mesej: "Foto " + slot + " mesti JPG atau PNG." };
         if (f.size > maks * 1024 * 1024) throw { mesej: "Foto " + slot + " melebihi " + maks + " MB." };
         await api("uploadFoto", { perjumpaan_id: perjumpaanId, slot: slot, nama_fail: f.name, mime_type: f.type, kandungan: await keBase64(f) }, 120000);
-      } else if (buang) await api("padamFoto", { perjumpaan_id: perjumpaanId, slot: slot });
+      }
+    }
+  };
+}
+
+// Papan tandatangan: jari, stylus atau tetikus. Hanya kawasan yang berdakwat dihantar (PNG lutsinar).
+function papanTandatangan(perjumpaanId, sedia) {
+  const L = 1000, T = 400;
+  const kanvas = h("canvas", { class: "papan-ttd", width: L, height: T, role: "img", "aria-label": "Ruang tandatangan. Lukis dengan jari atau tetikus." });
+  const g = kanvas.getContext("2d");
+  let titik = null, panjang = 0, had = null;
+  function mula() {
+    g.clearRect(0, 0, L, T); g.lineWidth = 7; g.lineCap = g.lineJoin = "round"; g.strokeStyle = g.fillStyle = "#0B1437";
+    titik = null; panjang = 0; had = { x1: L, y1: T, x2: 0, y2: 0 }; kanvas.classList.remove("ada");
+  }
+  mula();
+  const kedudukan = (e) => { const r = kanvas.getBoundingClientRect(); return { x: (e.clientX - r.left) * L / r.width, y: (e.clientY - r.top) * T / r.height }; };
+  function tanda(p) { had.x1 = Math.min(had.x1, p.x); had.y1 = Math.min(had.y1, p.y); had.x2 = Math.max(had.x2, p.x); had.y2 = Math.max(had.y2, p.y); }
+  kanvas.addEventListener("pointerdown", (e) => {
+    if (titik || e.button > 0) return;
+    e.preventDefault();
+    try { kanvas.setPointerCapture(e.pointerId); } catch (err) { /* penuding sudah dilepaskan */ }
+    titik = kedudukan(e); titik.id = e.pointerId; tanda(titik);
+    g.beginPath(); g.arc(titik.x, titik.y, 3.5, 0, Math.PI * 2); g.fill();
+  });
+  kanvas.addEventListener("pointermove", (e) => {
+    if (!titik || titik.id !== e.pointerId) return;
+    const semua = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
+    for (const s of semua.length ? semua : [e]) {
+      const p = kedudukan(s);
+      g.beginPath(); g.moveTo(titik.x, titik.y); g.lineTo(p.x, p.y); g.stroke();
+      panjang += Math.hypot(p.x - titik.x, p.y - titik.y); tanda(p);
+      titik = { x: p.x, y: p.y, id: titik.id };
+    }
+    kanvas.classList.toggle("ada", ada());
+  });
+  const lepas = (e) => { if (titik && titik.id === e.pointerId) titik = null; };
+  kanvas.addEventListener("pointerup", lepas); kanvas.addEventListener("pointercancel", lepas);
+  const ada = () => panjang > 150;   // sentuhan tidak sengaja tidak dikira
+
+  const lukis = h("div", {}, kanvas, h("div", { class: "tindakan", style: "margin-top:8px;justify-content:flex-start" }, butang("Padam dan lukis semula", mula, "sekunder")));
+  const bekas = h("div", {});
+  if (sedia) {
+    const img = h("img", { class: "ttd-sedia", alt: "Tandatangan sedia ada" });
+    api("getFoto", { perjumpaan_id: perjumpaanId, slot: "ttd" }, 60000).then((f) => { img.src = "data:" + f.mime_type + ";base64," + f.kandungan; })
+      .catch((err) => img.replaceWith(h("p", { class: "muted" }, mesejRalat(err))));
+    bekas.append(img, butang("Tandatangan semula", () => bekas.replaceChildren(lukis), "sekunder"));
+  } else bekas.append(lukis);
+  return {
+    el: h("div", { class: "medan" }, h("label", {}, "Tandatangan pembuat laporan", h("span", { class: "wajib", "aria-hidden": "true" }, " *")),
+      h("p", { class: "caption" }, "Tandatangan dengan jari pada telefon, atau dengan tetikus."), bekas),
+    lengkap: () => sedia || ada(),
+    async hantar(id) {
+      if (!ada()) return;
+      const x = Math.max(0, Math.floor(had.x1 - 12)), y = Math.max(0, Math.floor(had.y1 - 12));
+      const lebar = Math.min(L, Math.ceil(had.x2 + 12)) - x, tinggi = Math.min(T, Math.ceil(had.y2 + 12)) - y;
+      const c = h("canvas", { width: lebar, height: tinggi });
+      c.getContext("2d").drawImage(kanvas, x, y, lebar, tinggi, 0, 0, lebar, tinggi);
+      await api("uploadFoto", { perjumpaan_id: id, slot: "ttd", nama_fail: "tandatangan.png", mime_type: "image/png", kandungan: c.toDataURL("image/png").split(",")[1] }, 60000);
     }
   };
 }
 
 function skrinBorangPerjumpaan(id) {
   const bekas = h("div", {});
+  const umum = () => [api("getSenarai"), api("getTetapanAwam")];
   const ambil = id
-    ? () => api("getPerjumpaan", { perjumpaan_id: id }).then((p) => ({ p: p }))
-    : () => Promise.all([api("listUnit"), api("listPerjumpaan", {})]).then(([u, l]) => ({ unit: u.unit.filter((x) => x.aktif && x.bil_ahli), laporan: l.perjumpaan }));
+    ? () => Promise.all([...umum(), api("getPerjumpaan", { perjumpaan_id: id })]).then(([s, t, p]) => ({ pikebm: s.pikebm || [], tetapan: t, p: p }))
+    : () => Promise.all([...umum(), api("listUnit"), api("listPerjumpaan", {})]).then(([s, t, u, l]) => ({ pikebm: s.pikebm || [], tetapan: t, unit: u.unit.filter((x) => x.aktif && x.bil_ahli), laporan: l.perjumpaan }));
   muatKe(bekas, ambil, (d) => {
     const p = d.p || {};
     if (id && !p.boleh_ubah) return h("div", { class: "kotak ralat", role: "alert" }, "Hanya pelapor asal atau admin boleh mengubah laporan ini.");
     if (!id && !d.unit.length) return h("div", { class: "kad" }, "Belum ada unit yang mempunyai ahli. Admin perlu masukkan ahli di menu Unit dahulu.");
+
+    if (!d.pikebm.length) return h("div", { class: "kotak ralat", role: "alert" }, "Server belum dikemas kini. Admin perlu tampal Code.gs terkini dalam Apps Script dan deploy versi baharu.");
 
     const tiada = new Set((p.ahli || []).filter((m) => !m.hadir).map((m) => m.murid_id));
     let ahli = p.ahli || [], dimuat = !!id;
@@ -1753,7 +1830,7 @@ function skrinBorangPerjumpaan(id) {
     const bil = medan("p-bil", "Perjumpaan ke-", { type: "number", min: "1", max: "60", value: p.bil || "" });
     let unitEl = null;
     if (!id) {
-      unitEl = pilihan("p-unit", "Unit", [["", "Pilih unit..."], ...d.unit.map((u) => [u.unit_id, u.nama])], "");
+      unitEl = pilihan("p-unit", "Unit", [["", "Pilih unit..."], ...d.unit.map((u) => [u.unit_id, u.nama])], "", true);
       unitEl.input.addEventListener("change", () => {
         const uid = unitEl.input.value;
         ahli = []; dimuat = false; tiada.clear(); lukisAhli();
@@ -1777,13 +1854,15 @@ function skrinBorangPerjumpaan(id) {
       input.value = nilai || "";
       return { input: input, el: h("div", { class: "medan" }, h("label", { for: nama }, label, wajib ? h("span", { class: "wajib", "aria-hidden": "true" }, " *") : ""), input) };
     };
-    const objektif = medan("p-objektif", "Aktiviti utama / objektif / agenda", { type: "text", maxlength: "300", value: p.objektif || "" }, null, false);
-    const sisipan = medan("p-sisipan", "Sisipan PIKeBM", { type: "text", maxlength: "200", value: p.sisipan || "" }, null, false);
+    const objektif = medan("p-objektif", "Aktiviti utama / objektif / agenda", { type: "text", maxlength: "300", value: p.objektif || "" });
+    const sisipan = pilihan("p-sisipan", "Sisipan PIKeBM", [["", "Pilih sisipan..."], ...(p.sisipan && !d.pikebm.includes(p.sisipan) ? [p.sisipan] : []), ...d.pikebm], p.sisipan || "", true);
     const isi = kawasan("p-isi", "Pengisian aktiviti (satu langkah setiap baris)", 3000, p.isi_aktiviti, true);
-    const refleksi = kawasan("p-refleksi", "Refleksi / penambahbaikan / impak / ulasan", 2000, p.refleksi, false);
-    const penyemak = medan("p-penyemak", "Nama penyemak", { type: "text", maxlength: "100", value: p.penyemak_nama || "" }, null, false);
-    const jawatan = medan("p-jawatan", "Jawatan penyemak", { type: "text", maxlength: "100", value: p.penyemak_jawatan || "" }, null, false);
+    const refleksi = kawasan("p-refleksi", "Refleksi / penambahbaikan / impak / ulasan", 2000, p.refleksi, true);
+    const penyemak = medan("p-penyemak", "Nama penyemak", { type: "text", maxlength: "100", value: p.penyemak_nama || d.tetapan.penyemak_nama || "" });
+    const jawatan = medan("p-jawatan", "Jawatan penyemak", { type: "text", maxlength: "100", value: p.penyemak_jawatan || d.tetapan.penyemak_jawatan || "" });
     const foto = [ruangFoto(1, !!(p.foto && p.foto[0])), ruangFoto(2, !!(p.foto && p.foto[1]))];
+    // Hanya pembuat asal menandatangani; admin yang membetulkan laporan tidak menukar tandatangan
+    const ttd = !id || p.boleh_tandatangan ? papanTandatangan(id, !!p.tandatangan) : null;
 
     const ralat = h("div", { class: "kotak ralat", role: "alert", hidden: true });
     const simpan = butang("Simpan Laporan", async () => {
@@ -1791,27 +1870,37 @@ function skrinBorangPerjumpaan(id) {
       try {
         if (!id && !unitEl.input.value) throw { mesej: "Sila pilih unit." };
         if (!dimuat) throw { mesej: "Senarai ahli belum dimuatkan. Pilih unit semula." };
+        const kosong = [["Perjumpaan ke-", bil], ["Tarikh", tarikh], ["Masa mula", mula], ["Masa tamat", tamat], ["Tempat", tempat], ["Sisipan PIKeBM", sisipan],
+          ["Aktiviti utama", objektif], ["Pengisian aktiviti", isi], ["Refleksi", refleksi], ["Nama penyemak", penyemak], ["Jawatan penyemak", jawatan]]
+          .filter(([, m]) => !m.input.value.trim()).map(([n]) => n);
+        foto.forEach((f, i) => { if (!f.lengkap()) kosong.push("Foto " + (i + 1)); });
+        if (ttd && !ttd.lengkap()) kosong.push("Tandatangan");
+        if (kosong.length) throw { mesej: "Sila lengkapkan: " + kosong.join(", ") + "." };
         const r = await api("simpanPerjumpaan", { perjumpaan_id: id, unit_id: id ? p.unit_id : unitEl.input.value,
           bil: Number(bil.input.value), tarikh: tarikh.input.value, masa_mula: mula.input.value, masa_tamat: tamat.input.value,
           tempat: tempat.input.value, objektif: objektif.input.value, sisipan: sisipan.input.value, isi_aktiviti: isi.input.value, refleksi: refleksi.input.value,
           penyemak_nama: penyemak.input.value, penyemak_jawatan: jawatan.input.value, tidak_hadir: [...tiada] }, 60000);
-        // Laporan sudah tersimpan: kegagalan foto tidak membatalkannya
+        // Laporan sudah tersimpan: kegagalan foto atau tandatangan tidak membatalkannya
         let gagalFoto = "";
-        for (const f of foto) {
+        for (const f of [...foto, ttd].filter(Boolean)) {
           try { await f.hantar(r.perjumpaan_id); } catch (err) { gagalFoto = mesejRalat(err); }
         }
-        if (gagalFoto) toast("Laporan disimpan, tetapi foto gagal: " + gagalFoto, "ralat"); else toast("Laporan disimpan.");
+        if (gagalFoto) toast("Laporan disimpan, tetapi foto atau tandatangan gagal: " + gagalFoto, "ralat"); else toast("Laporan disimpan.");
         location.hash = "#/mingguan/" + r.perjumpaan_id;
       } catch (err) { ralat.textContent = mesejRalat(err); ralat.hidden = false; }
       finally { simpan.disabled = false; simpan.textContent = "Simpan Laporan"; }
     });
 
     return h("form", { onsubmit: (e) => e.preventDefault(), novalidate: true },
+      h("p", { class: "caption" }, "Semua bahagian bertanda ", h("span", { class: "wajib", style: "color:var(--danger)" }, "*"), " wajib diisi."),
       h("div", { class: "kad borang" },
         id ? h("p", {}, h("strong", {}, p.unit)) : unitEl.el,
         h("div", { class: "dua-lajur" }, bil.el, tarikh.el, mula.el, tamat.el), tempat.el, sisipan.el, objektif.el, isi.el, refleksi.el),
       h("div", { class: "kad borang" }, h("h2", {}, "Kehadiran"), h("p", { class: "caption" }, "Semua ditanda hadir. Buang tanda bagi murid yang tidak hadir."), kira, senarai),
-      h("div", { class: "kad borang" }, h("h2", {}, "Foto dan semakan"), h("div", { class: "dua-lajur" }, foto[0].el, foto[1].el, penyemak.el, jawatan.el)),
+      h("div", { class: "kad borang" }, h("h2", {}, "Foto"), h("div", { class: "dua-lajur" }, foto[0].el, foto[1].el)),
+      h("div", { class: "kad borang" }, h("h2", {}, "Disediakan dan disemak"),
+        ttd ? ttd.el : h("p", { class: "caption" }, "Tandatangan hanya boleh dibuat oleh pembuat laporan."),
+        h("div", { class: "dua-lajur" }, penyemak.el, jawatan.el), h("p", { class: "caption" }, "Penyemak diisi automatik daripada Tetapan. Tukar di sini jika penyemak laporan ini berbeza.")),
       ralat, simpan);
   });
   return h("div", {}, pautanKembali(id ? "#/mingguan/" + id : "#/mingguan", id ? "Kembali ke laporan" : "Senarai laporan"),
@@ -1828,11 +1917,11 @@ function masaPapar(m) {
   return (j % 12 || 12) + "." + String(min).padStart(2, "0") + " " + (j < 12 ? "pagi" : j < 14 ? "tengah hari" : j < 19 ? "petang" : "malam");
 }
 
-function helaianLaporan(p, fotoEl, bilFoto) {
+function helaianLaporan(p, fotoEl, bilFoto, ttdEl) {
   const peratus = p.bil_ahli ? (p.bil_hadir * 100 / p.bil_ahli).toFixed(1) + "%" : "-";
   const langkah = String(p.isi_aktiviti || "").split("\n").map((b) => b.replace(/^\s*(\d+[.)]|[-\u2022*])\s+/, "").trim()).filter(Boolean);
   const baris = (label, nilai) => [h("dt", {}, label), h("dd", {}, nilai)];
-  const tandatangan = (label, nama, jawatan) => h("div", {}, h("p", { class: "label" }, label), h("p", { class: "nama" }, nama || "\u00a0"),
+  const tandatangan = (label, nama, jawatan, gambar) => h("div", {}, h("p", { class: "label" }, label), h("div", { class: "ruang" }, gambar), h("p", { class: "nama" }, nama || "\u00a0"),
     jawatan ? h("p", {}, jawatan) : null, h("p", {}, p.unit));
   return h("article", { class: "helaian" },
     h("header", { class: "lap-atas" },
@@ -1851,7 +1940,7 @@ function helaianLaporan(p, fotoEl, bilFoto) {
     bilFoto ? fotoEl : null,
     h("div", { class: "lap-blok" }, h("h3", {}, "REFLEKSI/PENAMBAHBAIKAN/IMPAK/ULASAN:"), h("p", {}, p.refleksi || "-")),
     h("div", { class: "lap-tandatangan" },
-      tandatangan("Disediakan oleh:", p.pelapor, "Guru Penasihat"),
+      tandatangan("Disediakan oleh:", p.pelapor, "Setiausaha", ttdEl),
       tandatangan("Disemak oleh:", p.penyemak_nama, p.penyemak_jawatan)),
     h("footer", { class: "lap-kaki" }, "\u201c" + KEPALA_LAPORAN.moto.toUpperCase() + "\u201d"));
 }
@@ -1866,12 +1955,19 @@ function skrinPerjumpaan(id) {
       : h("p", {}, "Tiada.");
     const bilFoto = p.foto.filter(Boolean).length;
     const fotoEl = h("div", { class: "foto-laporan" });
-    if (bilFoto) {
-      cetak.disabled = true; cetak.textContent = "Memuatkan foto...";
-      Promise.all([1, 2].filter((n) => p.foto[n - 1]).map((n) => {
+    const ttdEl = p.tandatangan ? h("img", { alt: "Tandatangan " + p.pelapor }) : null;
+    const belum = [p.objektif ? "" : "aktiviti utama", p.sisipan ? "" : "sisipan PIKeBM", p.refleksi ? "" : "refleksi", p.penyemak_nama ? "" : "penyemak",
+      p.foto[0] ? "" : "foto 1", p.foto[1] ? "" : "foto 2", p.tandatangan ? "" : "tandatangan"].filter(Boolean);
+    if (bilFoto || ttdEl) {
+      cetak.disabled = true; cetak.textContent = "Memuatkan gambar...";
+      const gambar = [1, 2].filter((n) => p.foto[n - 1]).map((n) => {
         const img = h("img", { alt: "Foto aktiviti " + n });
         fotoEl.append(img);
-        return api("getFoto", { perjumpaan_id: id, slot: n }, 60000)
+        return [n, img];
+      });
+      if (ttdEl) gambar.push(["ttd", ttdEl]);
+      Promise.all(gambar.map(([slot, img]) => {
+        return api("getFoto", { perjumpaan_id: id, slot: slot }, 60000)
           .then((f) => { img.src = "data:" + f.mime_type + ";base64," + f.kandungan; return img.decode(); })
           .catch((err) => { img.replaceWith(h("p", { class: "muted" }, mesejRalat(err))); });
       })).then(() => { cetak.disabled = false; cetak.textContent = "Cetak / Simpan PDF"; });
@@ -1885,7 +1981,8 @@ function skrinPerjumpaan(id) {
             await api("padamPerjumpaan", { perjumpaan_id: id }); toast("Laporan dipadam."); location.hash = "#/mingguan";
           }), "sekunder") : null,
           cetak)),
-      helaianLaporan(p, fotoEl, bilFoto),
+      belum.length ? h("p", { class: "kotak amaran tak-cetak" }, "Laporan belum lengkap: " + belum.join(", ") + "." + (p.boleh_ubah ? " Tekan Edit untuk lengkapkan." : "")) : null,
+      helaianLaporan(p, fotoEl, bilFoto, ttdEl),
       h("div", { class: "kad tak-cetak seksyen" },
         h("h2", {}, "Senarai kehadiran"), h("p", { class: "caption" }, "Untuk rujukan sahaja; tidak dicetak dalam laporan."),
         h("h3", {}, "Tidak hadir (" + tidakHadir.length + ")"), nama(tidakHadir),
