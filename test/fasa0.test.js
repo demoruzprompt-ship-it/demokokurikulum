@@ -112,10 +112,10 @@ ujian('folder Drive: Kokurikulum_Files/{Sijil,Surat_BSKK,Backup,Demo}; ID disimp
   eq(m.drive.folders[m.tetapan('FOLDER_SURAT_ID')]._nama, 'Surat_BSKK');
   eq(m.drive.folders[m.tetapan('FOLDER_BACKUP_ID')]._nama, 'Backup');
 });
-ujian('senarai di-seed (52 baris) dan tetapan lengkap 15 kunci dengan nilai awal betul', () => {
+ujian('senarai di-seed (52 baris) dan tetapan lengkap 13 kunci dengan nilai awal betul', () => {
   const s = m.jadual('senarai'); eq(s.length, 52);
   deq(s.filter(x => x.jenis === 'peringkat').sort((a, b) => a.urutan - b.urutan).map(x => x.nilai), PERINGKAT);
-  const t = m.jadual('tetapan'); eq(t.length, 15);
+  const t = m.jadual('tetapan'); eq(t.length, 13);
   eq(m.tetapan('NAMA_SEKOLAH'), 'SK WAKANDA'); eq(m.tetapan('SESI_JAM'), '8'); eq(m.tetapan('MAKS_SAIZ_MB'), '5');
   eq(m.tetapan('VERSI_SKEMA'), '6'); eq(m.tetapan('DEMO_DIMUAT'), 'YA'); eq(m.tetapan('DEMO_AKTIF'), 'YA');
   eq(m.tetapan('TAHUN_SEMASA'), String(new Date(Date.now() + 8 * 3600e3).getUTCFullYear()));
@@ -268,7 +268,7 @@ ujian('folder dan fail Drive tidak digandakan; ID demo kekal', () => {
   deq([m.tetapan('DEMO_SIJIL_FILE_ID'), m.tetapan('DEMO_SURAT_FILE_ID')], idDemo1);
 });
 ujian('trigger tidak digandakan; senarai/tetapan tidak digandakan; perlindungan tidak digandakan', () => {
-  eq(m.pemicu.length, 1); eq(m.jadual('senarai').length, 52); eq(m.jadual('tetapan').length, 15);
+  eq(m.pemicu.length, 1); eq(m.jadual('senarai').length, 52); eq(m.jadual('tetapan').length, 13);
   eq(m.sheet('pengguna').getProtections('SHEET').length, 1);
 });
 ujian('mesej ringkasan kali kedua menyatakan admin dikekalkan', () => assert(r2.mesej.includes('Akaun admin sedia ada dikekalkan')));

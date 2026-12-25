@@ -85,8 +85,6 @@ const SEED_SENARAI = [
 const SEED_TETAPAN = [
   ['NAMA_SEKOLAH', 'SK WAKANDA', 'Dipaparkan di bar atas'],
   ['TAHUN_SEMASA', '', 'Tahun lalai untuk tapisan dan statistik'],
-  ['PENYEMAK_NAMA', '', 'Nama lalai "Disemak oleh" pada laporan mingguan'],
-  ['PENYEMAK_JAWATAN', 'Setiausaha Kokurikulum', 'Jawatan lalai "Disemak oleh" pada laporan mingguan'],
   ['SESI_JAM', '8', 'Tempoh sesi login (jam)'],
   ['MAKS_SAIZ_MB', '5', 'Saiz maksimum satu fail muat naik (MB)'],
   ['DEMO_AKTIF', 'TIDAK', 'YA = akaun demo boleh login'],
@@ -1556,6 +1554,8 @@ function aksiTukarStatusMurid_(data, konteks) {
 // ---- Unit dan keahlian (Laporan Mingguan) ----
 
 const KOMPONEN_UNIT = ['Badan Beruniform', 'Kelab & Persatuan', 'Sukan & Permainan'];
+// "Disemak oleh" pada laporan mingguan (sama dengan PENYELARAS dalam index.html)
+const PENYELARAS = ['Penyelaras Unit Beruniform', 'Penyelaras Kelab & Persatuan', 'Penyelaras Sukan & Permainan'];
 const TAJUK_KEAHLIAN = {
   murid_id: ['id', 'id murid'],
   nama: TAJUK_IMPORT.nama,
@@ -1838,7 +1838,11 @@ function aksiListPerjumpaan_(data, konteks) {
   const unit = petaIkut_(bacaJadual_('unit'), 'unit_id');
   const nama = namaPengguna_();
   const senarai = semua.filter(function (p) { return p.sesi === sesi; })
-    .map(function (p) { return ringkasPerjumpaan_(p, unit, nama, konteks); });
+    .map(function (p) {
+      const r = ringkasPerjumpaan_(p, unit, nama, konteks);
+      r.penyemak_nama = p.penyemak_nama; r.penyemak_jawatan = p.penyemak_jawatan;
+      return r;
+    });
   senarai.sort(function (a, b) { return b.tarikh.localeCompare(a.tarikh) || a.unit.localeCompare(b.unit); });
   const adaSesi = {};
   adaSesi[semasa] = true;
@@ -1904,7 +1908,8 @@ function aksiSimpanPerjumpaan_(data, konteks) {
   const sisipan = teks_(data.sisipan);
   if (!sisipan || (senaraiAktif_('pikebm').indexOf(sisipan) < 0 && !(lama && lama.sisipan === sisipan))) gagal_('VALIDASI', 'Sila pilih Sisipan PIKeBM daripada senarai.');
   const penyemak = teksHad_(data.penyemak_nama, 2, 100, 'Nama penyemak');
-  const jawatan = teksHad_(data.penyemak_jawatan, 2, 100, 'Jawatan penyemak');
+  const jawatan = teks_(data.penyemak_jawatan);
+  if (!jawatan || (PENYELARAS.indexOf(jawatan) < 0 && !(lama && lama.penyemak_jawatan === jawatan))) gagal_('VALIDASI', 'Sila pilih penyelaras daripada senarai.');
 
   if (aktifSahaja_('perjumpaan').some(function (x) {
     return x.unit_id === unit.unit_id && x.sesi === sesi && x.bil === bil && x.perjumpaan_id !== id;
@@ -2050,7 +2055,7 @@ function muatDemoPerjumpaan_(kira, sekarang) {
       rekod.push({ perjumpaan_id: 'P-demo' + p4_(i * 3 + j + 1), unit_id: u.unit_id, sesi: sesi, bil: j + 1,
         tarikh_jumpa: tarikhDari_(formatTarikh_(new Date(sekarang.getTime() - (2 - j) * 7 * 86400000), 'yyyy-MM-dd')),
         masa_mula: '14:00', masa_tamat: '15:30', tempat: 'Dewan Sekolah', objektif: b[2], sisipan: SEED_PIKEBM[(i * 3 + j) % SEED_PIKEBM.length], isi_aktiviti: b[0], refleksi: b[1],
-        penyemak_nama: 'Cikgu Penyelaras (Demo)', penyemak_jawatan: 'Penolong Kanan Kokurikulum',
+        penyemak_nama: 'Cikgu Penyelaras (Demo)', penyemak_jawatan: PENYELARAS[Math.max(0, KOMPONEN_UNIT.indexOf(u.komponen))],
         hadir: roster.filter(function (x, n) { return !tiada(x, n); }).join(' '), tidak_hadir: roster.filter(tiada).join(' '),
         foto1: '', foto2: '', created_by: DEMO_PENGGUNA[i % 2][0], created_at: sekarang, dipadam: false, is_demo: true });
     });
@@ -2315,7 +2320,6 @@ function aksiSimpanSenarai_(data, konteks) {
 
 function aksiGetTetapanAwam_() {
   return { nama_sekolah: getTetapan_('NAMA_SEKOLAH'), tahun_semasa: getTetapan_('TAHUN_SEMASA'),
-    penyemak_nama: getTetapan_('PENYEMAK_NAMA'), penyemak_jawatan: getTetapan_('PENYEMAK_JAWATAN') || 'Setiausaha Kokurikulum',
     maks_saiz_mb: Number(getTetapan_('MAKS_SAIZ_MB')) || 5 };
 }
 
@@ -2325,9 +2329,6 @@ function aksiSimpanTetapan_(data, konteks) {
   if (nama.length < 2 || nama.length > 120) gagal_('VALIDASI', 'Nama sekolah mesti 2 hingga 120 aksara.');
   if (/^[=+\-@]/.test(nama)) gagal_('VALIDASI', 'Nama sekolah tidak boleh bermula dengan = + - @.');
   if (!/^20\d\d$/.test(tahun)) gagal_('VALIDASI', 'Tahun semasa mesti 4 digit, contoh 2026.');
-  const penyemak = ['penyemak_nama', 'penyemak_jawatan'].filter(function (k) { return data[k] !== undefined; })
-    .map(function (k) { return [k.toUpperCase(), teksHad_(data[k], 0, 100, k === 'penyemak_nama' ? 'Nama penyemak' : 'Jawatan penyemak')]; });
-  penyemak.forEach(function (x) { setTetapan_(x[0], x[1], '"Disemak oleh" pada laporan mingguan'); });
   setTetapan_('NAMA_SEKOLAH', nama);
   setTetapan_('TAHUN_SEMASA', tahun);
   catatAudit_(konteks.pengguna.pengguna_id, 'edit', 'tetapan', '', 'nama sekolah / tahun semasa');

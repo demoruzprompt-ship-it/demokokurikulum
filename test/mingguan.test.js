@@ -29,7 +29,7 @@ console.log('\n== Laporan perjumpaan ==');
 const u = unit()[0];
 const borang = (tambahan) => Object.assign({ unit_id: u.unit_id, bil: 10, tarikh: hariIni, masa_mula: '14:00', masa_tamat: '15:30',
   tempat: 'Padang', isi_aktiviti: 'Latihan kawad', refleksi: 'Baik', objektif: 'Kawad kaki', sisipan: 'BINA KATA',
-  penyemak_nama: 'Cikgu Semak', penyemak_jawatan: 'Setiausaha Kokurikulum' }, tambahan);
+  penyemak_nama: 'Cikgu Semak', penyemak_jawatan: 'Penyelaras Unit Beruniform' }, tambahan);
 let id, ahli;
 ujian('data demo: laporan contoh wujud dan dimuat sekali sahaja', () => {
   const n = m.jadual('perjumpaan').length;
@@ -47,7 +47,7 @@ ujian('simpan: semua ahli hadir secara lalai; yang ditanda tidak hadir direkod',
 ujian('pengesahan input dan perjumpaan berulang ditolak', () => {
   tolak(G1('simpanPerjumpaan', borang()), 'DUPLICATE');
   [{ bil: 0 }, { bil: 1.5 }, { tarikh: '2026-02-30' }, { masa_tamat: '13:00' }, { masa_mula: '25:00' }, { tempat: '' }, { isi_aktiviti: '' }, { refleksi: '' }, { objektif: '' },
-    { sisipan: '' }, { sisipan: 'BUKAN DALAM SENARAI' }, { penyemak_nama: '' }, { penyemak_jawatan: ' ' }]
+    { sisipan: '' }, { sisipan: 'BUKAN DALAM SENARAI' }, { penyemak_nama: '' }, { penyemak_jawatan: ' ' }, { penyemak_jawatan: 'Jawatan Lain' }]
     .forEach((x) => tolak(G1('simpanPerjumpaan', borang(Object.assign({ bil: 11 }, x))), 'VALIDASI'));
 });
 ujian('guru lain tidak boleh ubah atau padam; pemilik dan admin boleh; ahli kekal gambaran asal', () => {
@@ -70,11 +70,12 @@ ujian('sisipan yang disembunyikan admin kekal sah pada laporan lama sahaja', () 
   sihat(G1('simpanPerjumpaan', borang({ perjumpaan_id: id, sisipan: 'PENTAS AKSI' })));
   tolak(G1('simpanPerjumpaan', borang({ bil: 20, sisipan: 'PENTAS AKSI' })), 'VALIDASI');
 });
-ujian('penyemak lalai: admin tetapkan, guru boleh baca; simpan tanpa medan itu tidak mengubahnya', () => {
-  const t = sihat(G1('getTetapanAwam')); eq(t.penyemak_jawatan, 'Setiausaha Kokurikulum');
-  sihat(A('simpanTetapan', { nama_sekolah: t.nama_sekolah, tahun_semasa: t.tahun_semasa, penyemak_nama: 'Cikgu Baharu', penyemak_jawatan: 'GPK Kokurikulum' }));
-  sihat(A('simpanTetapan', { nama_sekolah: t.nama_sekolah, tahun_semasa: t.tahun_semasa }));
-  const b = sihat(G1('getTetapanAwam')); eq(b.penyemak_nama, 'Cikgu Baharu'); eq(b.penyemak_jawatan, 'GPK Kokurikulum');
+ujian('penyelaras: senarai laporan memulangkan nama; jawatan lama kekal sah pada laporan itu sahaja', () => {
+  const r = sihat(G1('listPerjumpaan', {})).perjumpaan.find((p) => p.perjumpaan_id === id);
+  eq(r.penyemak_nama, 'Cikgu Semak'); eq(r.penyemak_jawatan, 'Penyelaras Unit Beruniform');
+  m.run("kemaskiniBaris_('perjumpaan', cariPerjumpaan_('" + id + "')._baris, { penyemak_jawatan: 'Jawatan Lama' })");
+  sihat(G1('simpanPerjumpaan', borang({ perjumpaan_id: id, penyemak_jawatan: 'Jawatan Lama' })));
+  tolak(G1('simpanPerjumpaan', borang({ bil: 21, penyemak_jawatan: 'Jawatan Lama' })), 'VALIDASI');
 });
 ujian('tandatangan: pembuat laporan sahaja, admin dan guru lain tidak boleh', () => {
   const ttd = Object.assign({ perjumpaan_id: id, slot: 'ttd' }, jpg);

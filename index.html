@@ -1484,15 +1484,13 @@ function skrinTetapan() {
     const tahunLain = medan("t-tahun-lain", "Taip tahun", { type: "text", inputmode: "numeric", maxlength: 4 });
     tahunLain.el.hidden = true;
     tahun.input.addEventListener("change", () => { tahunLain.el.hidden = tahun.input.value !== LAIN; });
-    const penyemak = medan("t-penyemak", "Penyemak laporan mingguan (nama)", { type: "text", maxlength: 100, value: t.penyemak_nama || "" }, "Diisi automatik pada laporan baharu. Tukar di sini jika guru bertukar; laporan lama tidak berubah.", false);
-    const jawatan = medan("t-jawatan", "Jawatan penyemak", { type: "text", maxlength: 100, value: t.penyemak_jawatan || "" }, null, false);
     const btn = butang("Simpan Maklumat", () => denganButang(btn, async () => {
-      const r = await api("simpanTetapan", { penyemak_nama: penyemak.input.value, penyemak_jawatan: jawatan.input.value, nama_sekolah: nama.input.value, tahun_semasa: tahun.input.value === LAIN ? tahunLain.input.value : tahun.input.value });
+      const r = await api("simpanTetapan", { nama_sekolah: nama.input.value, tahun_semasa: tahun.input.value === LAIN ? tahunLain.input.value : tahun.input.value });
       state.me.nama_sekolah = r.nama_sekolah; state.me.tahun_semasa = r.tahun_semasa;
       toast("Maklumat sekolah disimpan.");
       render();
     }));
-    return h("div", {}, nama.el, tahun.el, tahunLain.el, penyemak.el, jawatan.el, btn);
+    return h("div", {}, nama.el, tahun.el, tahunLain.el, btn);
   });
 
   function binaSenarai(d) {
@@ -1803,12 +1801,14 @@ function papanTandatangan(perjumpaanId, sedia) {
   };
 }
 
+// "Disemak oleh": penyelaras mengikut komponen unit (sama dengan PENYELARAS dalam Code.gs)
+const PENYELARAS = { "Badan Beruniform": "Penyelaras Unit Beruniform", "Kelab & Persatuan": "Penyelaras Kelab & Persatuan", "Sukan & Permainan": "Penyelaras Sukan & Permainan" };
+
 function skrinBorangPerjumpaan(id) {
   const bekas = h("div", {});
-  const umum = () => [api("getSenarai"), api("getTetapanAwam")];
   const ambil = id
-    ? () => Promise.all([...umum(), api("getPerjumpaan", { perjumpaan_id: id })]).then(([s, t, p]) => ({ pikebm: s.pikebm || [], tetapan: t, p: p }))
-    : () => Promise.all([...umum(), api("listUnit"), api("listPerjumpaan", {})]).then(([s, t, u, l]) => ({ pikebm: s.pikebm || [], tetapan: t, unit: u.unit.filter((x) => x.aktif && x.bil_ahli), laporan: l.perjumpaan }));
+    ? () => Promise.all([api("getSenarai"), api("getPerjumpaan", { perjumpaan_id: id })]).then(([s, p]) => ({ pikebm: s.pikebm || [], p: p }))
+    : () => Promise.all([api("getSenarai"), api("listUnit"), api("listPerjumpaan", {})]).then(([s, u, l]) => ({ pikebm: s.pikebm || [], unit: u.unit.filter((x) => x.aktif && x.bil_ahli), laporan: l.perjumpaan }));
   muatKe(bekas, ambil, (d) => {
     const p = d.p || {};
     if (id && !p.boleh_ubah) return h("div", { class: "kotak ralat", role: "alert" }, "Hanya pelapor asal atau admin boleh mengubah laporan ini.");
@@ -1835,6 +1835,8 @@ function skrinBorangPerjumpaan(id) {
         const uid = unitEl.input.value;
         ahli = []; dimuat = false; tiada.clear(); lukisAhli();
         if (!uid) return;
+        jawatan.input.value = PENYELARAS[d.unit.find((u) => u.unit_id === uid).komponen] || "";
+        cadangNama();
         bil.input.value = String(1 + Math.max(0, ...d.laporan.filter((x) => x.unit_id === uid).map((x) => x.bil)));
         senarai.replaceChildren(h("div", { class: "memuat" }, "Memuatkan..."));
         api("getUnit", { unit_id: uid }).then((r) => {
@@ -1858,8 +1860,17 @@ function skrinBorangPerjumpaan(id) {
     const sisipan = pilihan("p-sisipan", "Sisipan PIKeBM", [["", "Pilih sisipan..."], ...(p.sisipan && !d.pikebm.includes(p.sisipan) ? [p.sisipan] : []), ...d.pikebm], p.sisipan || "", true);
     const isi = kawasan("p-isi", "Pengisian aktiviti (satu langkah setiap baris)", 3000, p.isi_aktiviti, true);
     const refleksi = kawasan("p-refleksi", "Refleksi / penambahbaikan / impak / ulasan", 2000, p.refleksi, true);
-    const penyemak = medan("p-penyemak", "Nama penyemak", { type: "text", maxlength: "100", value: p.penyemak_nama || d.tetapan.penyemak_nama || "" });
-    const jawatan = medan("p-jawatan", "Jawatan penyemak", { type: "text", maxlength: "100", value: p.penyemak_jawatan || d.tetapan.penyemak_jawatan || "" });
+    const penyemak = medan("p-penyemak", "Nama penyelaras", { type: "text", maxlength: "100", value: p.penyemak_nama || "" });
+    const senaraiPenyelaras = Object.values(PENYELARAS);
+    const jawatan = pilihan("p-jawatan", "Unit penyelaras", [["", "Pilih penyelaras..."], ...(p.penyemak_jawatan && !senaraiPenyelaras.includes(p.penyemak_jawatan) ? [p.penyemak_jawatan] : []), ...senaraiPenyelaras], p.penyemak_jawatan || "", true);
+    // Laporan baharu: cadangkan nama daripada laporan terakhir penyelaras yang sama, selagi guru belum menaip sendiri
+    let cadangan = "";
+    function cadangNama() {
+      if (id || penyemak.input.value !== cadangan) return;
+      const akhir = d.laporan.find((x) => jawatan.input.value && x.penyemak_jawatan === jawatan.input.value && x.penyemak_nama);
+      penyemak.input.value = cadangan = akhir ? akhir.penyemak_nama : "";
+    }
+    jawatan.input.addEventListener("change", cadangNama);
     const foto = [ruangFoto(1, !!(p.foto && p.foto[0])), ruangFoto(2, !!(p.foto && p.foto[1]))];
     // Hanya pembuat asal menandatangani; admin yang membetulkan laporan tidak menukar tandatangan
     const ttd = !id || p.boleh_tandatangan ? papanTandatangan(id, !!p.tandatangan) : null;
@@ -1871,7 +1882,7 @@ function skrinBorangPerjumpaan(id) {
         if (!id && !unitEl.input.value) throw { mesej: "Sila pilih unit." };
         if (!dimuat) throw { mesej: "Senarai ahli belum dimuatkan. Pilih unit semula." };
         const kosong = [["Perjumpaan ke-", bil], ["Tarikh", tarikh], ["Masa mula", mula], ["Masa tamat", tamat], ["Tempat", tempat], ["Sisipan PIKeBM", sisipan],
-          ["Aktiviti utama", objektif], ["Pengisian aktiviti", isi], ["Refleksi", refleksi], ["Nama penyemak", penyemak], ["Jawatan penyemak", jawatan]]
+          ["Aktiviti utama", objektif], ["Pengisian aktiviti", isi], ["Refleksi", refleksi], ["Unit penyelaras", jawatan], ["Nama penyelaras", penyemak]]
           .filter(([, m]) => !m.input.value.trim()).map(([n]) => n);
         foto.forEach((f, i) => { if (!f.lengkap()) kosong.push("Foto " + (i + 1)); });
         if (ttd && !ttd.lengkap()) kosong.push("Tandatangan");
@@ -1900,7 +1911,7 @@ function skrinBorangPerjumpaan(id) {
       h("div", { class: "kad borang" }, h("h2", {}, "Foto"), h("div", { class: "dua-lajur" }, foto[0].el, foto[1].el)),
       h("div", { class: "kad borang" }, h("h2", {}, "Disediakan dan disemak"),
         ttd ? ttd.el : h("p", { class: "caption" }, "Tandatangan hanya boleh dibuat oleh pembuat laporan."),
-        h("div", { class: "dua-lajur" }, penyemak.el, jawatan.el), h("p", { class: "caption" }, "Penyemak diisi automatik daripada Tetapan. Tukar di sini jika penyemak laporan ini berbeza.")),
+        h("div", { class: "dua-lajur" }, jawatan.el, penyemak.el), h("p", { class: "caption" }, "Penyelaras tidak menandatangani di sini. Ruang tandatangannya dibiarkan kosong pada laporan.")),
       ralat, simpan);
   });
   return h("div", {}, pautanKembali(id ? "#/mingguan/" + id : "#/mingguan", id ? "Kembali ke laporan" : "Senarai laporan"),
@@ -1921,8 +1932,8 @@ function helaianLaporan(p, fotoEl, bilFoto, ttdEl) {
   const peratus = p.bil_ahli ? (p.bil_hadir * 100 / p.bil_ahli).toFixed(1) + "%" : "-";
   const langkah = String(p.isi_aktiviti || "").split("\n").map((b) => b.replace(/^\s*(\d+[.)]|[-\u2022*])\s+/, "").trim()).filter(Boolean);
   const baris = (label, nilai) => [h("dt", {}, label), h("dd", {}, nilai)];
-  const tandatangan = (label, nama, jawatan, gambar) => h("div", {}, h("p", { class: "label" }, label), h("div", { class: "ruang" }, gambar), h("p", { class: "nama" }, nama || "\u00a0"),
-    jawatan ? h("p", {}, jawatan) : null, h("p", {}, p.unit));
+  const tandatangan = (label, nama, jawatan, unit, gambar) => h("div", {}, h("p", { class: "label" }, label), h("div", { class: "ruang" }, gambar), h("p", { class: "nama" }, nama || "\u00a0"),
+    jawatan ? h("p", {}, jawatan) : null, unit ? h("p", {}, unit) : null);
   return h("article", { class: "helaian" },
     h("header", { class: "lap-atas" },
       h("img", { src: "logo-sekolah.png", alt: "Logo sekolah" }),
@@ -1940,7 +1951,7 @@ function helaianLaporan(p, fotoEl, bilFoto, ttdEl) {
     bilFoto ? fotoEl : null,
     h("div", { class: "lap-blok" }, h("h3", {}, "REFLEKSI/PENAMBAHBAIKAN/IMPAK/ULASAN:"), h("p", {}, p.refleksi || "-")),
     h("div", { class: "lap-tandatangan" },
-      tandatangan("Disediakan oleh:", p.pelapor, "Setiausaha", ttdEl),
+      tandatangan("Disediakan oleh:", p.pelapor, "Setiausaha", p.unit, ttdEl),
       tandatangan("Disemak oleh:", p.penyemak_nama, p.penyemak_jawatan)),
     h("footer", { class: "lap-kaki" }, "\u201c" + KEPALA_LAPORAN.moto.toUpperCase() + "\u201d"));
 }
